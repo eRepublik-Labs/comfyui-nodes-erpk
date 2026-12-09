@@ -90,7 +90,10 @@ def call_with_interrupt(
         try:
             return future.result(timeout=poll_interval_s)
         except FutureTimeoutError:
-            pass
+            # Since Python 3.11 this is the builtin TimeoutError, so a
+            # TimeoutError raised by fn itself lands here too; re-raise it.
+            if future.done():
+                raise
         if is_interrupted():
             future.cancel()
             raise GeminiCallInterrupted("Gemini call aborted by ComfyUI /interrupt")
@@ -112,9 +115,15 @@ _TRANSIENT_NAME_FRAGMENTS = (
 )
 
 
-def _is_transient(exc: BaseException) -> bool:
-    """True when exc looks like a retryable transient failure."""
-    if isinstance(exc, (TimeoutError, ConnectionError)):
+def _is_transient(exc: BaseException, retry_timeouts: bool = True) -> bool:
+    """True when exc looks like a retryable transient failure.
+
+    With retry_timeouts False a TimeoutError is final: the server may still
+    finish and bill the request, so sending it again can bill it twice.
+    """
+    if isinstance(exc, TimeoutError):
+        return retry_timeouts
+    if isinstance(exc, ConnectionError):
         return True
     status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
     if isinstance(status, int) and status in _TRANSIENT_STATUS_CODES:
@@ -131,6 +140,7 @@ def call_with_retry(
     backoff_factor: float = 2.0,
     timeout_s: Optional[float] = None,
     poll_interval_s: float = DEFAULT_POLL_INTERVAL_S,
+    retry_timeouts: bool = True,
     **kwargs: Any,
 ) -> Any:
     """Run fn with /interrupt cooperation and exponential-backoff retries.
@@ -138,7 +148,9 @@ def call_with_retry(
     max_retries is the number of retries AFTER the first attempt — so the
     total attempt count is max_retries + 1. Default 2 → 3 attempts total.
     Retries fire only on transient errors (see _is_transient). User-initiated
-    interrupts and permanent client errors propagate without retry.
+    interrupts and permanent client errors propagate without retry, and so
+    does a TimeoutError when retry_timeouts is False (image calls, which
+    may already be billed when they time out).
     """
     delay = initial_delay_s
     last_error: BaseException = RuntimeError("no attempts made")
@@ -155,7 +167,7 @@ def call_with_retry(
             raise
         except BaseException as exc:
             last_error = exc
-            if not _is_transient(exc) or attempt >= max_retries:
+            if not _is_transient(exc, retry_timeouts) or attempt >= max_retries:
                 raise
             print(f"[Gemini] Transient error ({type(exc).__name__}): retrying in {delay:.1f}s "
                   f"(attempt {attempt + 1}/{max_retries + 1})")
