@@ -104,3 +104,172 @@ def test_a_timed_out_image_call_is_sent_once(models, run):
     with pytest.raises(ValueError, match="read timed out$"):
         run(model=NB3)
     assert len(models.requests) == 1
+
+
+# --- Widgets -----------------------------------------------------------------
+
+WIDGET_TYPES = ("STRING", "INT", "FLOAT", "BOOLEAN", "COMBO")
+
+
+def _frontend_widget_order(node_cls):
+    # Required widgets first, then optional, each in schema order
+    # (getOrderedInputSpecs in the ComfyUI frontend); widgets_values follows it.
+    widgets = [i for i in node_cls.define_schema().inputs if i.io_type in WIDGET_TYPES]
+    return [i.id for i in widgets if not i.optional] + [i.id for i in widgets if i.optional]
+
+
+def test_generate_appends_background_and_thinking_after_every_saved_widget():
+    assert _frontend_widget_order(GeminiImageGeneration) == [
+        "prompt", "seed", "model", "temperature", "aspect_ratio", "image_size",
+        "response_modalities", "enable_google_search", "background", "thinking",
+    ]
+
+
+@pytest.mark.parametrize("node_cls", [GeminiImageGeneration, GeminiImageEdit])
+def test_background_and_thinking_options(node_cls):
+    inputs = {i.id: i for i in node_cls.define_schema().inputs}
+    assert list(inputs["background"].options) == ["default", "transparent"]
+    assert list(inputs["thinking"].options) == ["default", "minimal", "medium", "high"]
+    for name in ("background", "thinking"):
+        assert inputs[name].default == "default"
+        assert inputs[name].optional is True
+
+
+# --- Refused before the paid call ---------------------------------------------
+# Transparent: 400 "Transparent image generation is not supported by this
+# model." on Nano Banana 2.1, 3.1 Flash, 3.1 Flash Lite and 3 Pro (i015, i017,
+# i019, i021). Thinking: Nano Banana 3 took minimal, medium and high (i010-i012);
+# Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite took high (2026-11-18 probe);
+# nothing else was measured.
+
+
+@pytest.mark.parametrize("run", NODES)
+@pytest.mark.parametrize("model", [NB21, "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
+                                   "gemini-3-pro-image"])
+def test_transparent_background_off_nano_banana_3_is_refused(models, run, model):
+    with pytest.raises(ValueError) as exc:
+        run(model=model, background="transparent")
+    assert str(exc.value) == (
+        f"background 'transparent' is not supported by {model}; "
+        "models that accept it: gemini-nano-banana-3")
+    assert models.requests == []
+
+
+@pytest.mark.parametrize("run", NODES)
+@pytest.mark.parametrize("level", ["minimal", "medium"])
+@pytest.mark.parametrize("model", [NB21, "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image",
+                                   "gemini-3-pro-image"])
+def test_minimal_and_medium_thinking_are_nano_banana_3_only(models, run, level, model):
+    with pytest.raises(ValueError) as exc:
+        run(model=model, thinking=level)
+    assert str(exc.value) == (
+        f"thinking '{level}' is not supported by {model}; models that accept it: gemini-nano-banana-3")
+    assert models.requests == []
+
+
+@pytest.mark.parametrize("run", NODES)
+def test_high_thinking_is_refused_on_3_pro_image(models, run):
+    with pytest.raises(ValueError) as exc:
+        run(model="gemini-3-pro-image", thinking="high")
+    assert str(exc.value) == (
+        "thinking 'high' is not supported by gemini-3-pro-image; models that accept it: "
+        "gemini-nano-banana-3, gemini-nano-banana-2.1, gemini-3.1-flash-image, gemini-3.1-flash-lite-image")
+    assert models.requests == []
+
+
+def test_edit_refuses_before_reading_the_grid(models):
+    # No image socket and a grid entry that does not exist: reading the grid would raise.
+    with pytest.raises(ValueError) as exc:
+        asyncio.run(GeminiImageEdit.execute(
+            prompt="add a hat", client=GeminiClient(api_key="test-key"), model=NB21,
+            background="transparent", grid_images='["gone.png"]'))
+    assert str(exc.value) == (
+        "background 'transparent' is not supported by gemini-nano-banana-2.1; "
+        "models that accept it: gemini-nano-banana-3")
+
+
+def test_every_image_model_has_a_thinking_entry():
+    from erpk.gemini.nodes import IMAGE_MODELS, _IMAGE_THINKING
+    assert set(_IMAGE_THINKING) == set(IMAGE_MODELS)
+
+
+# --- Sent -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("run", NODES)
+@pytest.mark.parametrize("model, level", [
+    (NB3, "minimal"), (NB3, "medium"), (NB3, "high"),
+    (NB21, "high"), ("gemini-3.1-flash-image", "high"), ("gemini-3.1-flash-lite-image", "high"),
+])
+def test_an_accepted_thinking_level_is_sent(models, run, model, level):
+    run(model=model, thinking=level)
+    (request,) = models.requests
+    assert request.config.thinking_config.thinking_level == level.upper()
+
+
+@pytest.mark.parametrize("run", NODES)
+def test_default_thinking_sends_no_thinking_config(models, run):
+    run(model=NB3)
+    (request,) = models.requests
+    assert request.config.thinking_config is None
+
+
+@pytest.fixture
+def wire(monkeypatch):
+    """A real genai.Client whose HTTP goes to an in-process transport: records each request body."""
+    import base64
+    import json
+
+    import httpx
+
+    pytest.importorskip("torch")
+    sent = []
+
+    def handler(request):
+        sent.append(SimpleNamespace(path=request.url.path, body=json.loads(request.content)))
+        return httpx.Response(200, json={"candidates": [{
+            "content": {"role": "model", "parts": [{"inlineData": {
+                "mimeType": "image/png", "data": base64.b64encode(_png_bytes()).decode()}}]},
+            "finishReason": "STOP",
+        }]})
+
+    real_client = genai.Client
+
+    def client(api_key, http_options):
+        return real_client(api_key=api_key, http_options=genai_types.HttpOptions(
+            timeout=http_options.timeout, httpx_client=httpx.Client(transport=httpx.MockTransport(handler))))
+
+    monkeypatch.setattr(genai, "Client", client)
+    return sent
+
+
+@pytest.mark.parametrize("run", NODES)
+def test_transparent_joins_the_image_config_on_the_wire(wire, run):
+    run(model=NB3, background="transparent", image_size="2K", aspect_ratio="1:1")
+    (request,) = wire
+    assert request.path == "/v1beta/models/gemini-nano-banana-3:generateContent"
+    assert request.body["generationConfig"]["imageConfig"] == {
+        "aspectRatio": "1:1", "imageSize": "2K", "background": "TRANSPARENT"}
+
+
+@pytest.mark.parametrize("run", NODES)
+def test_transparent_alone_is_the_whole_image_config(wire, run):
+    run(model=NB3, background="transparent")
+    (request,) = wire
+    assert request.body["generationConfig"]["imageConfig"] == {"background": "TRANSPARENT"}
+
+
+@pytest.mark.parametrize("run", NODES)
+def test_default_background_sends_no_image_config(wire, run):
+    run(model=NB3)
+    (request,) = wire
+    assert "imageConfig" not in request.body["generationConfig"]
+
+
+@pytest.mark.parametrize("run", NODES)
+def test_thinking_reaches_the_wire(wire, run):
+    run(model=NB3, thinking="minimal")
+    (request,) = wire
+    # google-genai 2.30.1 writes this field by its proto name; the API takes
+    # either spelling, as the text nodes' thinking_level shows.
+    assert request.body["generationConfig"]["thinkingConfig"] == {"thinking_level": "MINIMAL"}

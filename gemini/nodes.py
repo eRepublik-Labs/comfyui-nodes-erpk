@@ -123,7 +123,50 @@ def _resolve_aspect_ratio(model, aspect_ratio):
     return clamped
 
 
-def _generate_image_sync(image_client, contents, config):
+IMAGE_BACKGROUNDS = ["default", "transparent"]
+IMAGE_THINKING_LEVELS = ["default", "minimal", "medium", "high"]
+
+# Models that return an alpha channel for a transparent background. The other
+# image models answer 400 "Transparent image generation is not supported by
+# this model" (probed 2026-12-09).
+_TRANSPARENT_BACKGROUND = ("gemini-nano-banana-3",)
+
+# Thinking levels each image model answered 200 for: Nano Banana 3 minimal,
+# medium and high (low and xhigh 400, probed 2026-12-09); the 3.1 Flash family
+# and Nano Banana 2.1 high (low 400 on 2.1, probed 2026-11-18); 3 Pro Image was
+# never probed. A level not listed is refused before the paid call.
+_IMAGE_THINKING = {
+    "gemini-nano-banana-3": ("minimal", "medium", "high"),
+    "gemini-nano-banana-2.1": ("high",),
+    "gemini-3.1-flash-image": ("high",),
+    "gemini-3.1-flash-lite-image": ("high",),
+    "gemini-3-pro-image": (),
+}
+
+
+def _unsupported_image_option(name, value, model, accepting):
+    return ValueError(f"{name} '{value}' is not supported by {model}; "
+                      f"models that accept it: {', '.join(accepting)}")
+
+
+def _check_image_options(model, background, thinking):
+    """Raise ValueError, before any paid call, for a background or thinking value the model rejects."""
+    if background == "transparent" and model not in _TRANSPARENT_BACKGROUND:
+        raise _unsupported_image_option("background", background, model, _TRANSPARENT_BACKGROUND)
+    if thinking != "default" and thinking not in _IMAGE_THINKING[model]:
+        accepting = [m for m, levels in _IMAGE_THINKING.items() if thinking in levels]
+        raise _unsupported_image_option("thinking", thinking, model, accepting)
+
+
+def _image_thinking_config(thinking):
+    """The ThinkingConfig for an image thinking widget value, or None for "default"."""
+    if thinking == "default":
+        return None
+    from google.genai import types
+    return types.ThinkingConfig(thinking_level=thinking.upper())
+
+
+def _generate_image_sync(image_client, contents, config, background):
     """Send one image request with the model's timeout, and return the response.
 
     A timeout is final, not retried: Google may already have generated and
@@ -133,7 +176,13 @@ def _generate_image_sync(image_client, contents, config):
     from .gemini_api.cooperative_call import call_with_retry, resolve_timeout_ms
 
     timeout_ms = resolve_timeout_ms(image_client.model_name)
-    config.http_options = types.HttpOptions(timeout=timeout_ms)
+    http_options = {"timeout": timeout_ms}
+    if background == "transparent":
+        # google-genai's ImageConfig has no background field (2.30.1, 2.34.0),
+        # so it goes as a raw field the SDK merges into the request body's
+        # generationConfig.imageConfig.
+        http_options["extra_body"] = {"generationConfig": {"imageConfig": {"background": "TRANSPARENT"}}}
+    config.http_options = types.HttpOptions(**http_options)
     return call_with_retry(
         image_client.client.models.generate_content,
         model=image_client.model_name,
@@ -1333,6 +1382,23 @@ class GeminiImageGeneration(IO.ComfyNode):
                     control_after_generate="randomize",
                     tooltip="Seed for reproducible outputs. Randomizes by default.",
                 ),
+                IO.Combo.Input(
+                    "background",
+                    options=IMAGE_BACKGROUNDS,
+                    default="default",
+                    optional=True,
+                    tooltip=("transparent asks Nano Banana 3 for a PNG with an alpha channel; the mask output "
+                             "is 1 - alpha. Other models refuse it before the request. default sends nothing."),
+                ),
+                IO.Combo.Input(
+                    "thinking",
+                    options=IMAGE_THINKING_LEVELS,
+                    default="default",
+                    optional=True,
+                    tooltip=("Thinking level. default sends none, so the model uses its own. Nano Banana 3 takes "
+                             "minimal, medium and high; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take high; "
+                             "3 Pro takes none. Any other choice stops the node before the request."),
+                ),
             ],
             outputs=[
                 IO.Image.Output("image"),
@@ -1358,9 +1424,12 @@ class GeminiImageGeneration(IO.ComfyNode):
         response_modalities = kwargs.get("response_modalities", "IMAGE")
         enable_google_search = kwargs.get("enable_google_search", False)
         seed = kwargs.get("seed", -1)
+        background = kwargs.get("background", "default")
+        thinking = kwargs.get("thinking", "default")
 
         if not prompt or not prompt.strip():
             raise ValueError("Prompt cannot be empty")
+        _check_image_options(model, background, thinking)
 
         try:
             if client is not None:
@@ -1419,9 +1488,10 @@ class GeminiImageGeneration(IO.ComfyNode):
 
             if image_config_params:
                 config.image_config = types.ImageConfig(**image_config_params)
+            config.thinking_config = _image_thinking_config(thinking)
 
             response = await asyncio.to_thread(
-                _generate_image_sync, image_client, [prompt.strip()], config)
+                _generate_image_sync, image_client, [prompt.strip()], config, background)
 
             image_tensor = None
             description_text = ""
@@ -1590,6 +1660,23 @@ class GeminiImageEdit(IO.ComfyNode):
                     tooltip="Seed for reproducible outputs. Randomizes by default.",
                 ),
                 grid_input(),
+                IO.Combo.Input(
+                    "background",
+                    options=IMAGE_BACKGROUNDS,
+                    default="default",
+                    optional=True,
+                    tooltip=("transparent asks Nano Banana 3 for a PNG with an alpha channel; the mask output "
+                             "is 1 - alpha. Other models refuse it before the request. default sends nothing."),
+                ),
+                IO.Combo.Input(
+                    "thinking",
+                    options=IMAGE_THINKING_LEVELS,
+                    default="default",
+                    optional=True,
+                    tooltip=("Thinking level. default sends none, so the model uses its own. Nano Banana 3 takes "
+                             "minimal, medium and high; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take high; "
+                             "3 Pro takes none. Any other choice stops the node before the request."),
+                ),
             ],
             outputs=[
                 IO.Image.Output("image"),
@@ -1624,9 +1711,12 @@ class GeminiImageEdit(IO.ComfyNode):
         additional_images = kwargs.get("additional_images")
         image_refs = kwargs.get("image_refs")
         seed = kwargs.get("seed", -1)
+        background = kwargs.get("background", "default")
+        thinking = kwargs.get("thinking", "default")
 
         if not prompt or not prompt.strip():
             raise ValueError("Prompt cannot be empty")
+        _check_image_options(model, background, thinking)
 
         grid_images = []
         if image is None:
@@ -1708,11 +1798,12 @@ class GeminiImageEdit(IO.ComfyNode):
 
             if image_config_params:
                 config.image_config = types.ImageConfig(**image_config_params)
+            config.thinking_config = _image_thinking_config(thinking)
 
             contents = pil_images + [prompt.strip()]
 
             response = await asyncio.to_thread(
-                _generate_image_sync, image_client, contents, config)
+                _generate_image_sync, image_client, contents, config, background)
 
             image_tensor = None
             description_text = ""
