@@ -480,8 +480,9 @@ STRICT_SCHEMA = {
 
 class TestJsonSchemaResponseFormat:
     """Strict Structured Outputs (response_format json_schema) on the text,
-    chat and vision nodes. The schema is a String widget appended last, so
-    saved workflows keep their widget slots. An image plus a strict schema
+    chat and vision nodes. The schema is a String widget appended after the
+    saved widgets (only service_tier follows it), so saved workflows keep
+    their widget slots. An image plus a strict schema
     returned 200 on gpt-6.2-sol and gpt-6.1-sol (measured 2026-11-18)."""
 
     def test_vision_appends_the_format_widgets_after_its_saved_ones(self):
@@ -489,8 +490,9 @@ class TestJsonSchemaResponseFormat:
         assert [i.id for i in inputs] == [
             "image", "prompt", "client", "model", "detail", "max_tokens", "temperature",
             "reasoning_effort", "verbosity", "seed", "response_format", "json_schema",
+            "service_tier",
         ]
-        response_format = inputs[-2]
+        response_format = inputs[-3]
         assert (response_format.default, response_format.optional) == ("default", True)
 
     @pytest.mark.parametrize("class_name", TEXT_NODES)
@@ -498,10 +500,10 @@ class TestJsonSchemaResponseFormat:
         inputs = _import_node("nodes", class_name).define_schema().inputs
         response_format = next(i for i in inputs if i.id == "response_format")
         assert response_format.options == ["default", "json_object", "json_schema"]
-        last = inputs[-1]
-        assert last.id == "json_schema"
-        assert last.optional is True
-        assert last.multiline is True
+        json_schema = inputs[-2]
+        assert json_schema.id == "json_schema"
+        assert json_schema.optional is True
+        assert json_schema.multiline is True
 
     @pytest.mark.parametrize("class_name", TEXT_NODES)
     def test_schema_sent_strict(self, class_name):
@@ -569,3 +571,97 @@ class TestVisionDetail:
         kwargs = _run_node("OpenAIVision", "gpt-6-luna", detail="original")
         image_parts = [p for p in kwargs["messages"][-1]["content"] if p["type"] == "image_url"]
         assert [p["image_url"]["detail"] for p in image_parts] == ["original"]
+
+
+# Measured on chat.completions 2026-12-09 (openai_probes.jsonl rows
+# chat|<model>|service_tier|<value>). 'fast' returned 200 on all eleven offered
+# models, but chat-latest reported tier 'default': accepted, not applied.
+# 'flex' returned 200 with tier 'flex' on seven models and 400 on the gpt-6.2
+# tiers ("This model does not support service_tier=flex") and chat-latest
+# ("Invalid service_tier argument"). gpt-6-sol returned tier 'flex' on
+# 2026-11-18 and no answer within 60 s on 2026-12-09; the pricing page lists
+# it among the Flex models.
+ACCEPTS_FAST = [
+    "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.1-terra",
+    "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna", "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
+]
+REJECTS_FAST = ["chat-latest"]
+ACCEPTS_FLEX = [
+    "gpt-6.1-sol", "gpt-6.1-terra", "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+    "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
+]
+REJECTS_FLEX = ["gpt-6.2-sol", "gpt-6.2-astra", "chat-latest"]
+
+NODE_ERROR_PREFIX = {
+    "OpenAITextGeneration": "Failed to generate text: ",
+    "OpenAIChat": "Failed to generate chat response: ",
+    "OpenAIVision": "Failed to analyze image: ",
+}
+
+
+class TestServiceTier:
+    """service_tier on the text, chat and vision nodes: 'auto' sends nothing,
+    'fast' and 'flex' are sent where the model applies them and refused before
+    the call where it does not."""
+
+    @pytest.mark.parametrize("class_name", TEXT_NODES)
+    def test_widget_is_appended_last(self, class_name):
+        inputs = _import_node("nodes", class_name).define_schema().inputs
+        assert [i.id for i in inputs][-2:] == ["json_schema", "service_tier"]
+        tier = inputs[-1]
+        assert tier.options == ["auto", "fast", "flex"]
+        assert (tier.default, tier.optional) == ("auto", True)
+
+    def test_every_offered_model_has_a_measured_answer(self):
+        assert set(ACCEPTS_FAST + REJECTS_FAST) == set(OpenAIClient.MODELS)
+        assert set(ACCEPTS_FLEX + REJECTS_FLEX) == set(OpenAIClient.MODELS)
+
+    @pytest.mark.parametrize("class_name", TEXT_NODES)
+    @pytest.mark.parametrize("model_id", sorted(OpenAIClient.MODELS))
+    def test_auto_sends_no_tier(self, class_name, model_id):
+        kwargs = _run_node(class_name, model_id, service_tier="auto")
+        assert "service_tier" not in kwargs
+
+    @pytest.mark.parametrize("class_name", TEXT_NODES)
+    @pytest.mark.parametrize("tier,model_id", (
+        [("fast", m) for m in ACCEPTS_FAST] + [("flex", m) for m in ACCEPTS_FLEX]
+    ))
+    def test_tier_sent_where_applied(self, class_name, tier, model_id):
+        kwargs = _run_node(class_name, model_id, service_tier=tier)
+        assert kwargs["service_tier"] == tier
+        assert_binds(kwargs, "openai.resources.chat.completions", "Completions", "create")
+
+    @pytest.mark.parametrize("class_name", TEXT_NODES)
+    @pytest.mark.parametrize("tier,model_id", (
+        [("fast", m) for m in REJECTS_FAST] + [("flex", m) for m in REJECTS_FLEX]
+    ))
+    def test_refused_before_the_call(self, class_name, tier, model_id):
+        accepting = ", ".join({"fast": ACCEPTS_FAST, "flex": ACCEPTS_FLEX}[tier])
+        client, mock_sdk = _make_client_with_mock_sdk()
+        cls = _import_node("nodes", class_name)
+        if class_name == "OpenAIVision":
+            torch = pytest.importorskip("torch")
+            leading = (torch.zeros(1, 8, 8, 3), "describe")
+        else:
+            leading = ("hello",)
+        with pytest.raises(ValueError) as raised:
+            asyncio.run(cls.execute(*leading, client=client, model=model_id, service_tier=tier))
+        assert str(raised.value) == (
+            f"{NODE_ERROR_PREFIX[class_name]}{model_id} does not support service_tier '{tier}'. "
+            f"Models that accept it: {accepting}."
+        )
+        mock_sdk.chat.completions.create.assert_not_called()
+
+    @pytest.mark.parametrize("path", ["generate_content", "chat"])
+    def test_reported_tier_is_logged_and_returned(self, path, capsys):
+        client, mock_sdk = _make_client_with_mock_sdk()
+        # gpt-5.6 tiers answer a 'fast' request with tier 'priority' (measured 2026-12-09).
+        mock_sdk.chat.completions.create.return_value.service_tier = "priority"
+        if path == "chat":
+            result = asyncio.run(client.chat(
+                messages=[{"role": "user", "content": "hi"}], model="gpt-5.6-sol", service_tier="fast",
+            ))
+        else:
+            result = asyncio.run(client.generate_content(prompt="hi", model="gpt-5.6-sol", service_tier="fast"))
+        assert result["service_tier"] == "priority"
+        assert "[OpenAI] gpt-5.6-sol served on service_tier 'priority'\n" in capsys.readouterr().out

@@ -95,6 +95,7 @@ General-purpose text generation and completion.
 - `reasoning_effort`: Reasoning depth for the gpt-6.x and gpt-5.6 models — default, none, minimal, low, medium, high, xhigh. `default` (the starting value) sends nothing, so the model reasons at its own default (medium). `none` turns reasoning off on gpt-6.1-terra, gpt-6-sol, gpt-6-luna and the gpt-5.6 tiers; the gpt-6.2 tiers, gpt-6.1-sol and gpt-6-astra cannot turn it off, so there `none` acts like `default`. `minimal` is rejected by every current model and is sent as `low`. Dropped for chat-latest
 - `verbosity`: Output verbosity for the gpt-6.x and gpt-5.6 models — default, low, medium, high. Shapes how chatty the response is independently of `max_tokens`. 'default' lets the model pick. Not sent to chat-latest, which accepts it but ignores it.
 - `json_schema`: JSON Schema the reply must match when `response_format` is `json_schema`, sent with `strict: true`. Strict mode needs every property in `required` and `additionalProperties: false` on each object. Empty, invalid or non-object JSON is refused before the request
+- `service_tier`: auto (default), fast, flex. `auto` sends nothing, and the API serves the request on its `default` tier. `fast` answers sooner at a higher price; chat-latest accepts it but answers on the default tier, so the node refuses that pair. `flex` is slower and cheaper and can take minutes; it runs on gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra, gpt-6-sol, gpt-6-luna and the gpt-5.6 tiers, and the gpt-6.2 tiers and chat-latest reject it. On a model that does not apply the chosen tier, the node stops before any request. The node logs the tier the API reports (the gpt-5.6 tiers report fast as `priority`). Each attempt waits up to the OpenAI SDK's 600-second read timeout. The SDK retries a timeout twice and the client makes three attempts, so a flex request that keeps timing out can hold the node for about 90 minutes before it fails
 
 **Outputs:**
 - `response`: Generated text
@@ -126,6 +127,7 @@ Multi-turn conversation with message history preservation.
 - `reasoning_effort`: Reasoning depth for the gpt-6.x and gpt-5.6 models — default, none, minimal, low, medium, high, xhigh. `default` (the starting value) sends nothing, so the model reasons at its own default (medium). `none` turns reasoning off on gpt-6.1-terra, gpt-6-sol, gpt-6-luna and the gpt-5.6 tiers; the gpt-6.2 tiers, gpt-6.1-sol and gpt-6-astra cannot turn it off, so there `none` acts like `default`. `minimal` is rejected by every current model and is sent as `low`. Dropped for chat-latest
 - `verbosity`: default, low, medium, high (not sent to chat-latest)
 - `json_schema`: JSON Schema for `response_format` json_schema (see OpenAI Text Generation)
+- `service_tier`: auto, fast or flex, as on OpenAI Text Generation
 
 **Outputs:**
 - `response`: Chat response
@@ -154,6 +156,7 @@ Analyze images with questions or instructions.
 - `verbosity`: default, low, medium, high (not sent to chat-latest)
 - `response_format`: default, json_object or json_schema, as on OpenAI Text Generation
 - `json_schema`: JSON Schema for `response_format` json_schema (see OpenAI Text Generation)
+- `service_tier`: auto, fast or flex, as on OpenAI Text Generation
 
 **Outputs:**
 - `analysis`: Text analysis of the image(s)

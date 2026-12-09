@@ -21,6 +21,7 @@ Analyzes images using OpenAI's vision capabilities. Supports multiple images in 
 | seed | Int | -1 | Seed for reproducible outputs (best-effort). -1 randomizes every run (optional) |
 | response_format | Combo | default | Output format: default, json_object (JSON mode) or json_schema (strict Structured Outputs, using the `json_schema` input) (optional) |
 | json_schema | String | (empty) | JSON Schema the reply must match when response_format is json_schema, sent with `strict: true` (optional). Strict mode needs every property in `required` and `additionalProperties: false` on each object. Empty, invalid or non-object JSON is refused before the request |
+| service_tier | Combo | auto | Processing tier: auto / fast / flex (optional). `auto` sends nothing, and the API serves the request on its `default` tier. `fast` answers sooner at a higher price; chat-latest accepts it but answers on the default tier, so the node refuses that pair. `flex` is slower and cheaper and can take minutes; it runs on gpt-6.1-sol, gpt-6.1-terra, gpt-6-astra, gpt-6-sol, gpt-6-luna and the gpt-5.6 tiers, and the gpt-6.2 tiers and chat-latest reject it. On a model that does not apply the chosen tier, the node stops before any request with an error naming the models that accept it. The node logs the tier the API reports; the gpt-5.6 tiers report a fast request as `priority` |
 
 ## Output
 

@@ -73,7 +73,9 @@ class TestOpenAIModels:
             sent.update(params)
             message = SimpleNamespace(content="ok")
             usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1)
-            return SimpleNamespace(choices=[SimpleNamespace(message=message, finish_reason="stop")], usage=usage)
+            return SimpleNamespace(
+                choices=[SimpleNamespace(message=message, finish_reason="stop")], usage=usage, service_tier="default",
+            )
 
         client.client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=record)))
         asyncio.run(client.generate_content(
