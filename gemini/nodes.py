@@ -1397,7 +1397,7 @@ class GeminiImageGeneration(IO.ComfyNode):
                     optional=True,
                     tooltip=("Thinking level. default sends none, so the model uses its own. Nano Banana 3 takes "
                              "minimal, medium and high; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take high; "
-                             "3 Pro takes none. Any other choice stops the node before the request."),
+                             "3 Pro has no measured level, so it takes none. Any other choice stops the node before the request."),
                 ),
             ],
             outputs=[
@@ -1676,7 +1676,7 @@ class GeminiImageEdit(IO.ComfyNode):
                     optional=True,
                     tooltip=("Thinking level. default sends none, so the model uses its own. Nano Banana 3 takes "
                              "minimal, medium and high; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take high; "
-                             "3 Pro takes none. Any other choice stops the node before the request."),
+                             "3 Pro has no measured level, so it takes none. Any other choice stops the node before the request."),
                 ),
             ],
             outputs=[

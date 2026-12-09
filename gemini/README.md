@@ -186,7 +186,7 @@ Generate images from text descriptions using Gemini's image generation models.
 - `response_modalities`: "IMAGE" (image only) or "TEXT+IMAGE" (image + text description)
 - `enable_google_search`: Enable Google Search grounding (Nano Banana 3, Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)
 - `background`: "default" sends nothing. "transparent" asks Nano Banana 3 for a PNG with an alpha channel, and the `mask` output holds 1 - alpha. Any other model raises before the request: `background 'transparent' is not supported by gemini-nano-banana-2.1; models that accept it: gemini-nano-banana-3`
-- `thinking`: "default" sends none, so the model thinks at its own level. Nano Banana 3 takes "minimal", "medium" and "high"; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take "high"; 3 Pro takes none. Any other choice raises before the request and names the models that accept the level
+- `thinking`: "default" sends none, so the model thinks at its own level. Nano Banana 3 takes "minimal", "medium" and "high"; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take "high"; 3 Pro has no measured level, so it takes none. Any other choice raises before the request and names the models that accept the level
 
 **Outputs:**
 - `image`: Generated image (ComfyUI IMAGE tensor)
@@ -226,7 +226,7 @@ Edit and modify existing images using text prompts with Gemini's image generatio
 - `response_modalities`: "IMAGE" (image only) or "TEXT+IMAGE" (image + text description)
 - `enable_google_search`: Enable Google Search grounding (Nano Banana 3, Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)
 - `background`: "default" sends nothing. "transparent" asks Nano Banana 3 for a PNG with an alpha channel, and the `mask` output holds 1 - alpha. Any other model raises before the request: `background 'transparent' is not supported by gemini-nano-banana-2.1; models that accept it: gemini-nano-banana-3`
-- `thinking`: "default" sends none, so the model thinks at its own level. Nano Banana 3 takes "minimal", "medium" and "high"; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take "high"; 3 Pro takes none. Any other choice raises before the request and names the models that accept the level
+- `thinking`: "default" sends none, so the model thinks at its own level. Nano Banana 3 takes "minimal", "medium" and "high"; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take "high"; 3 Pro has no measured level, so it takes none. Any other choice raises before the request and names the models that accept the level
 - `additional_images`: Optional additional reference images (combined with primary image input, up to 14 total)
 
 **Outputs:**

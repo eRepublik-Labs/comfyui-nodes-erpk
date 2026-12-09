@@ -22,7 +22,7 @@ Edits and modifies existing images using text prompts. Supports up to 14 referen
 | image_refs | ERPK_IMAGE_REFS | - | Ordered reference images from a Regional Prompt Builder; sent right after the primary image so the prompt's image numbers line up (optional) |
 | grid_images | String | `[]` | Hidden. The grid stores its ordered file list here as a JSON array of names in the `input` folder |
 | background | Combo | default | default sends nothing. transparent asks Nano Banana 3 for a PNG with an alpha channel; the `mask` output holds 1 - alpha. Any other model raises before the request (optional) |
-| thinking | Combo | default | Thinking level: default, minimal, medium, high. default sends none, so the model thinks at its own level. Nano Banana 3 takes minimal, medium and high; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take high; 3 Pro takes none. Any other choice raises before the request and names the models that accept the level (optional) |
+| thinking | Combo | default | Thinking level: default, minimal, medium, high. default sends none, so the model thinks at its own level. Nano Banana 3 takes minimal, medium and high; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take high; 3 Pro has no measured level, so it takes none. Any other choice raises before the request and names the models that accept the level (optional) |
 
 ## Output
 
