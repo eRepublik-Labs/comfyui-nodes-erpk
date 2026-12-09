@@ -1,5 +1,5 @@
 # ABOUTME: Verifies the Messages API requests ClaudeClient builds, through the real Anthropic SDK.
-# ABOUTME: Covers sampling params, adaptive thinking, effort, prompt caching, token counting and error propagation.
+# ABOUTME: Covers sampling params, thinking, effort, fast mode, prompt caching and its TTL, costing, token counting and errors.
 
 """
 Facts these tests encode, each from Anthropic, not from our code:
@@ -10,6 +10,8 @@ Facts these tests encode, each from Anthropic, not from our code:
 - Automatic prompt caching is a top-level cache_control={"type": "ephemeral"}
   (pricing / prompt-caching docs); the 2024 prompt-caching beta header is obsolete.
 - Token counting is GA at POST /v1/messages/count_tokens.
+- speed "fast" and cache_control.ttl "1h" are Messages body fields (anthropic
+  2.4.0 MessageCreateParams.speed, CacheControlEphemeralParam.ttl).
 """
 
 import asyncio
@@ -477,3 +479,243 @@ def test_internally_streamed_refusal_raises_with_its_category(monkeypatch):
     client = _client(monkeypatch, Wire((200, REFUSED)))
     with pytest.raises(ValueError, match="^Claude refused this request \\(category: cyber\\): Declined\\.$"):
         asyncio.run(client.send_request(messages=USER, max_tokens=128_000))
+
+
+# --- Fast mode ---------------------------------------------------------------
+# Which models take speed "fast" on the Messages API without a beta header:
+# - MEASURED 2026-12-09 (model-study-2026-12-09 anthropic_probes.jsonl):
+#   claude-opus-5-5 returned 200 with usage.speed "fast" (L38); claude-sonnet-5-5,
+#   claude-sonnet-5 and claude-haiku-5-5 returned 400 "does not support the
+#   `speed` parameter" (L7, L22, L67); claude-opus-5 returned 400 asking for the
+#   fast-mode-2026-02-01 beta header (L53), and with the header 429 because this
+#   organization's fast-mode limit is 0 (L122).
+# - READ build-with-claude/fast-mode, 2026-12-09: claude-fable-5-2 is Available
+#   on the Claude API; no other Fable model is listed. Unmeasured: this
+#   organization cannot call Fable.
+
+FAST_MODELS = ("claude-opus-5-5", "claude-fable-5-2")
+NOT_FAST_MODELS = ("claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-5",
+                   "claude-fable-5-1", "claude-fable-5", "claude-haiku-5-5")
+
+
+def _fast_refusal(model):
+    return (f"speed 'fast' is not available on {model}. Models that accept it: "
+            f"claude-opus-5-5, claude-fable-5-2. Set speed to standard or pick one of those models")
+
+
+def test_fast_and_slow_lists_cover_every_offered_model():
+    assert sorted(FAST_MODELS + NOT_FAST_MODELS) == sorted(TEXT_MODELS)
+
+
+@pytest.mark.parametrize("model", FAST_MODELS)
+def test_fast_speed_is_sent_on_a_model_with_fast_mode(monkeypatch, model):
+    wire = Wire()
+    client = _client(monkeypatch, wire, speed="fast")
+    asyncio.run(client.send_request(messages=USER, model=model))
+    _stream(client, model=model)
+    for body in wire.bodies:
+        assert body["speed"] == "fast"
+    assert "anthropic-beta" not in wire.requests[-1].headers
+
+
+@pytest.mark.parametrize("model", TEXT_MODELS)
+def test_standard_speed_sends_no_speed_field(monkeypatch, model):
+    wire = Wire()
+    client = _client(monkeypatch, wire)
+    asyncio.run(client.send_request(messages=USER, model=model))
+    _stream(client, model=model)
+    for body in wire.bodies:
+        assert "speed" not in body
+
+
+@pytest.mark.parametrize("model", NOT_FAST_MODELS)
+def test_fast_on_a_model_without_fast_mode_raises_before_any_request(monkeypatch, model):
+    wire = Wire()
+    client = _client(monkeypatch, wire, speed="fast")
+    with pytest.raises(ValueError) as raised:
+        asyncio.run(client.send_request(messages=USER, model=model))
+    assert str(raised.value) == _fast_refusal(model)
+    with pytest.raises(ValueError) as raised:
+        _stream(client, model=model)
+    assert str(raised.value) == _fast_refusal(model)
+    assert wire.requests == []
+    assert client.get_usage_stats()["total_cost_usd"] == 0.0
+
+
+def test_fast_is_checked_against_the_per_request_model_override(monkeypatch):
+    # A node's model widget overrides the client's model, so the check must
+    # read the model the request goes to.
+    wire = Wire()
+    client = _client(monkeypatch, wire, model="claude-sonnet-5-5", speed="fast")
+    asyncio.run(client.send_request(messages=USER, model="claude-opus-5-5"))
+    assert wire.bodies[-1]["speed"] == "fast"
+    with pytest.raises(ValueError) as raised:
+        asyncio.run(client.send_request(messages=USER))
+    assert str(raised.value) == _fast_refusal("claude-sonnet-5-5")
+    assert len(wire.requests) == 1
+
+
+def test_unknown_speed_is_refused():
+    from claude.claude_api.client import ClaudeClient
+    with pytest.raises(ValueError) as raised:
+        ClaudeClient(api_key="test-key", speed="turbo")
+    assert str(raised.value) == "Unknown speed 'turbo'; choose one of: standard, fast"
+
+
+# --- One-hour cache TTL ---------------------------------------------------------
+# cache_control.ttl takes "5m" (the default) or "1h" (anthropic 2.4.0
+# CacheControlEphemeralParam; about-claude/pricing). Top-level cache_control
+# with ttl 1h returned 200 on all five callable models (MEASURED 2026-12-09,
+# L15, L30, L45, L59, L76).
+
+
+def test_one_hour_ttl_is_sent_in_cache_control(monkeypatch):
+    wire = Wire()
+    client = _client(monkeypatch, wire, enable_caching=True, cache_ttl="1h")
+    asyncio.run(client.send_request(messages=USER))
+    _stream(client)
+    for body in wire.bodies:
+        assert body["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+
+
+def test_one_hour_ttl_without_caching_sends_no_cache_control(monkeypatch):
+    wire = Wire()
+    client = _client(monkeypatch, wire, enable_caching=False, cache_ttl="1h")
+    asyncio.run(client.send_request(messages=USER))
+    _stream(client)
+    for body in wire.bodies:
+        assert "cache_control" not in body
+
+
+def test_unknown_cache_ttl_is_refused():
+    from claude.claude_api.client import ClaudeClient
+    with pytest.raises(ValueError) as raised:
+        ClaudeClient(api_key="test-key", cache_ttl="24h")
+    assert str(raised.value) == "Unknown cache_ttl '24h'; choose one of: 5m, 1h"
+
+
+# --- Fast mode and 1h cache writes are costed at their own prices ---------------
+# READ about-claude/pricing, 2026-12-09:
+# - Fast mode input / output per MTok: Opus 5.5 $8 / $40, Fable 5.2 $16 / $80.
+#   "Prompt caching multipliers apply on top of fast mode pricing": cache hits
+#   0.05x input on Opus 5.5 and 0.025x on Fable 5.2, 5m writes 1.25x, 1h
+#   writes 2x. So fast cache hits are $0.40 on both, 5m writes $10 / $20 and
+#   1h writes $16 / $32.
+# - 1h cache writes per MTok: Sonnet 5.5 $4, Sonnet 5 $4, Opus 5.5 $8, Opus 5
+#   $10, Fable 5.2 $16, Fable 5.1 $20, Fable 5 $20, Haiku 5.5 $0.20 (prompts
+#   over 100,000 tokens $1).
+# usage.speed reports the speed a response ran at; usage.cache_creation splits
+# cache_creation_input_tokens into ephemeral_5m_input_tokens and
+# ephemeral_1h_input_tokens (anthropic 2.4.0 Usage, CacheCreation).
+
+
+def _usage(input_tokens=0, output_tokens=0, cache_read=0, write_5m=0, write_1h=0, speed=None):
+    usage = {"input_tokens": input_tokens, "output_tokens": output_tokens,
+             "cache_read_input_tokens": cache_read, "cache_creation_input_tokens": write_5m + write_1h,
+             "cache_creation": {"ephemeral_5m_input_tokens": write_5m, "ephemeral_1h_input_tokens": write_1h}}
+    if speed is not None:
+        usage["speed"] = speed
+    return usage
+
+
+FAST_PRICES = {
+    # model: (input, output, cache hit, 5m write, 1h write) per MTok
+    "claude-opus-5-5": (8.0, 40.0, 0.4, 10.0, 16.0),
+    "claude-fable-5-2": (16.0, 80.0, 0.4, 20.0, 32.0),
+}
+
+
+@pytest.mark.parametrize("model", FAST_MODELS)
+@pytest.mark.parametrize("path", ["create", "stream", "internal_stream"])
+def test_fast_response_is_costed_at_fast_prices(monkeypatch, model, path):
+    usage = _usage(MTOK, MTOK, MTOK, MTOK, MTOK, speed="fast")
+    wire = Wire((200, message_body(model=model, usage=usage)))
+    client = _client(monkeypatch, wire, speed="fast", cache_ttl="1h")
+    if path == "create":
+        asyncio.run(client.send_request(messages=USER, model=model))
+    elif path == "stream":
+        _stream(client, model=model)
+    else:
+        asyncio.run(client.send_request(messages=USER, model=model, max_tokens=128_000))
+        assert wire.bodies[-1]["stream"] is True
+    input_price, output_price, hit, write_5m, write_1h = FAST_PRICES[model]
+    assert client.costs_usd == {"input": input_price, "output": output_price,
+                                "cache_read": hit, "cache_write": write_5m + write_1h}
+    assert client.cache_savings_usd == input_price - hit
+
+
+def test_standard_response_on_a_fast_capable_model_keeps_standard_prices(monkeypatch):
+    # Opus 5.5 standard: $4 in / $20 out / $0.20 hit / $5 5m write.
+    usage = _usage(MTOK, MTOK, MTOK, MTOK, speed="standard")
+    wire = Wire((200, message_body(model="claude-opus-5-5", usage=usage)))
+    client = _client(monkeypatch, wire)
+    asyncio.run(client.send_request(messages=USER, model="claude-opus-5-5"))
+    assert client.costs_usd == {"input": 4.0, "output": 20.0, "cache_read": 0.2, "cache_write": 5.0}
+
+
+def test_fast_response_from_a_model_with_no_fast_price_is_reported_not_guessed(monkeypatch):
+    usage = _usage(MTOK, MTOK, speed="fast")
+    wire = Wire((200, message_body(model="claude-opus-5", usage=usage)))
+    client = _client(monkeypatch, wire)
+    asyncio.run(client.send_request(messages=USER, model="claude-opus-5"))
+    stats = client.get_usage_stats()
+    assert stats["total_cost_usd"] == 0.0
+    assert stats["unpriced_models"] == ["claude-opus-5 (fast)"]
+    assert stats["input_tokens"] == MTOK
+
+
+ONE_HOUR_WRITE_PRICES = {
+    "claude-sonnet-5-5": 4.0,
+    "claude-sonnet-5": 4.0,
+    "claude-opus-5-5": 8.0,
+    "claude-opus-5": 10.0,
+    "claude-fable-5-2": 16.0,
+    "claude-fable-5-1": 20.0,
+    "claude-fable-5": 20.0,
+    "claude-haiku-5-5": 0.2,
+}
+
+
+def test_one_hour_write_prices_cover_every_offered_model():
+    assert set(ONE_HOUR_WRITE_PRICES) == set(TEXT_MODELS)
+
+
+@pytest.mark.parametrize("model", TEXT_MODELS)
+@pytest.mark.parametrize("path", ["create", "stream"])
+def test_one_hour_cache_write_is_costed_at_the_1h_price(monkeypatch, model, path):
+    # 100,000 tokens keeps Haiku 5.5 at its base tier.
+    wire = Wire((200, message_body(model=model, usage=_usage(write_1h=100_000))))
+    client = _client(monkeypatch, wire, cache_ttl="1h")
+    if path == "create":
+        asyncio.run(client.send_request(messages=USER, model=model))
+    else:
+        _stream(client, model=model)
+    assert client.costs_usd["cache_write"] == pytest.approx(ONE_HOUR_WRITE_PRICES[model] / 10, abs=1e-12)
+
+
+def test_haiku_one_hour_write_over_100k_tokens_is_costed_at_the_long_context_price(monkeypatch):
+    # 100,001 tokens x $1/M.
+    wire = Wire((200, message_body(model="claude-haiku-5-5", usage=_usage(write_1h=100_001))))
+    client = _client(monkeypatch, wire, cache_ttl="1h")
+    asyncio.run(client.send_request(messages=USER, model="claude-haiku-5-5"))
+    assert client.costs_usd["cache_write"] == pytest.approx(0.100001, abs=1e-12)
+
+
+def test_a_response_with_both_ttls_costs_each_at_its_own_price(monkeypatch):
+    # Sonnet 5.5: 600,000 x $2.50/M + 400,000 x $4/M.
+    usage = _usage(write_5m=600_000, write_1h=400_000)
+    wire = Wire((200, message_body(model="claude-sonnet-5-5", usage=usage)))
+    client = _client(monkeypatch, wire, cache_ttl="1h")
+    asyncio.run(client.send_request(messages=USER))
+    assert client.costs_usd["cache_write"] == pytest.approx(3.1, abs=1e-12)
+    assert client.get_usage_stats()["cache_creation_tokens"] == 1_000_000
+
+
+def test_cache_write_without_a_ttl_breakdown_is_costed_at_the_ttl_requested(monkeypatch):
+    # No usage.cache_creation: the write used the TTL the request asked for.
+    usage = {"input_tokens": 0, "output_tokens": 0,
+             "cache_read_input_tokens": 0, "cache_creation_input_tokens": MTOK}
+    wire = Wire((200, message_body(model="claude-sonnet-5-5", usage=usage)))
+    client = _client(monkeypatch, wire, cache_ttl="1h")
+    asyncio.run(client.send_request(messages=USER))
+    assert client.costs_usd["cache_write"] == 4.0

@@ -22,7 +22,8 @@ Displays cumulative token usage and cost statistics for a Claude API client sess
 
 - Shows input tokens, output tokens, cache read tokens, and cache creation tokens
 - Each response is priced at the rates in pricing.json for the model that answered it, so nodes that override the model are costed correctly
-- Cost breakdown in USD: input, output, cache reads, 5-minute cache writes, and the savings cache reads gave over full-price input
+- Cost breakdown in USD: input, output, cache reads, cache writes (5-minute and 1-hour writes each at their own price), and the savings cache reads gave over full-price input
+- Usage Stats costs a response that ran in fast mode (Claude API Client `speed` fast) at the model's fast rates, and lists a fast response from a model with no fast price as not costed
 - Claude Haiku 5.5 requests whose prompt (input plus cache reads and writes) is over 100,000 tokens are costed at its long-context rates, 5x the base rates
 - A model with no entry in pricing.json is listed as not costed rather than priced at a guess
 - This is an output node — it prints stats to the ComfyUI console as well

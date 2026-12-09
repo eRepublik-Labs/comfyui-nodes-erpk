@@ -477,3 +477,57 @@ def test_vision_refuses_an_image_over_10mb_of_base64_before_sending(monkeypatch)
     with pytest.raises(ValueError, match=r"Image 2 of 2: Image is \d+ bytes as base64; Claude accepts at most 10485760$"):
         _run_vision_on(_client(monkeypatch, wire), torch.zeros((1, 8, 8, 3)), additional_images=image)
     assert wire.requests == []
+
+
+# --- ClaudeAPIClient: speed and cache_ttl ----------------------------------------
+# No web/ extension adds a DOM widget to ClaudeAPIClient (erpk_settings.js only
+# disables api_key), so appending after enable_caching keeps every saved
+# workflow's widgets_values in place.
+
+API_CLIENT_PRIOR_WIDGETS = ["model", "api_key", "enable_streaming", "enable_caching"]
+
+
+def test_api_client_appends_speed_then_cache_ttl_after_enable_caching():
+    from claude.nodes import ClaudeAPIClient
+    inputs = ClaudeAPIClient.define_schema().inputs
+    assert [i.id for i in inputs] == API_CLIENT_PRIOR_WIDGETS + ["speed", "cache_ttl"]
+    speed, cache_ttl = inputs[-2:]
+    assert (list(speed.options), speed.default, speed.optional) == (["standard", "fast"], "standard", True)
+    assert (list(cache_ttl.options), cache_ttl.default, cache_ttl.optional) == (["5m", "1h"], "5m", True)
+
+
+def _api_client(monkeypatch, wire, **widgets):
+    wire.install(monkeypatch)
+    from claude.nodes import ClaudeAPIClient
+    return ClaudeAPIClient.execute(api_key="test-key", **widgets).args[0]
+
+
+def test_api_client_fast_and_1h_reach_the_request(monkeypatch):
+    wire = Wire((200, message_body(model="claude-opus-5-5")))
+    client = _api_client(monkeypatch, wire, model="claude-opus-5-5", speed="fast", cache_ttl="1h")
+    assert _run_text_generation(client) == "ok"
+    body = wire.bodies[-1]
+    assert body["speed"] == "fast"
+    assert body["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+
+
+def test_api_client_defaults_send_no_speed_and_a_5m_cache(monkeypatch):
+    # A workflow saved before speed and cache_ttl existed restores neither.
+    wire = Wire()
+    client = _api_client(monkeypatch, wire, model="claude-sonnet-5-5")
+    assert _run_text_generation(client) == "ok"
+    body = wire.bodies[-1]
+    assert "speed" not in body
+    assert body["cache_control"] == {"type": "ephemeral"}
+
+
+def test_fast_client_with_a_node_override_to_a_model_without_fast_fails_without_a_request(monkeypatch):
+    wire = Wire()
+    client = _api_client(monkeypatch, wire, model="claude-opus-5-5", speed="fast")
+    with pytest.raises(ValueError) as raised:
+        _run_text_generation(client, model="claude-haiku-5-5")
+    assert str(raised.value) == (
+        "Failed to generate text: speed 'fast' is not available on claude-haiku-5-5. Models that accept it: "
+        "claude-opus-5-5, claude-fable-5-2. Set speed to standard or pick one of those models"
+    )
+    assert wire.requests == []

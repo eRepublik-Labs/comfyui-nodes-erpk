@@ -3,7 +3,14 @@
 
 from comfy_api.latest import IO
 
-from .models import DEFAULT_TEXT_MODEL, TEXT_MODELS
+from .models import (
+    CACHE_TTL_OPTIONS,
+    DEFAULT_CACHE_TTL,
+    DEFAULT_TEXT_MODEL,
+    SPEED_OPTIONS,
+    STANDARD_SPEED,
+    TEXT_MODELS,
+)
 
 
 class ClaudeAPIClient(IO.ComfyNode):
@@ -44,6 +51,20 @@ class ClaudeAPIClient(IO.ComfyNode):
                     optional=True,
                     tooltip="Send automatic prompt caching. A repeated prompt prefix above the model's minimum length is billed at the cache-read price (0.1x input on most models) after a first call billed at 1.25x.",
                 ),
+                IO.Combo.Input(
+                    "speed",
+                    options=SPEED_OPTIONS,
+                    default=STANDARD_SPEED,
+                    optional=True,
+                    tooltip="fast generates output up to 2.5x faster at premium prices (Opus 5.5 $8/$40, Fable 5.2 $16/$80 per million input/output tokens). Only Opus 5.5 and Fable 5.2 offer it; with any other model, including a Messages node's model override, the node stops with an error before sending.",
+                ),
+                IO.Combo.Input(
+                    "cache_ttl",
+                    options=CACHE_TTL_OPTIONS,
+                    default=DEFAULT_CACHE_TTL,
+                    optional=True,
+                    tooltip="How long a prompt-cache write lasts. 5m writes at 1.25x the input price; 1h writes at 2x and keeps the prefix for an hour, which pays off from the second cache read. No effect with enable_caching off.",
+                ),
             ],
             outputs=[
                 IO.Custom("CLAUDE_API_CLIENT").Output("client"),
@@ -67,6 +88,8 @@ class ClaudeAPIClient(IO.ComfyNode):
         api_key = kwargs.get("api_key", "")
         enable_streaming = kwargs.get("enable_streaming", False)
         enable_caching = kwargs.get("enable_caching", True)
+        speed = kwargs.get("speed", STANDARD_SPEED)
+        cache_ttl = kwargs.get("cache_ttl", DEFAULT_CACHE_TTL)
 
         try:
             client = ClaudeClient(
@@ -74,11 +97,14 @@ class ClaudeAPIClient(IO.ComfyNode):
                 model=model,
                 enable_streaming=enable_streaming,
                 enable_caching=enable_caching,
+                speed=speed,
+                cache_ttl=cache_ttl,
             )
 
             print(f"[Claude] Client initialized with model: {model}")
             print(f"[Claude] Streaming: {'enabled' if enable_streaming else 'disabled'}")
-            print(f"[Claude] Caching: {'enabled' if enable_caching else 'disabled'}")
+            print(f"[Claude] Caching: {f'enabled, {cache_ttl} TTL' if enable_caching else 'disabled'}")
+            print(f"[Claude] Speed: {speed}")
 
             return IO.NodeOutput(client)
 
