@@ -1372,7 +1372,7 @@ class GeminiImageGeneration(IO.ComfyNode):
                     "enable_google_search",
                     default=False,
                     optional=True,
-                    tooltip="Enable Google Search grounding (Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)",
+                    tooltip="Enable Google Search grounding (Nano Banana 3, Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)",
                 ),
                 IO.Int.Input(
                     "seed",
@@ -1638,7 +1638,7 @@ class GeminiImageEdit(IO.ComfyNode):
                     "enable_google_search",
                     default=False,
                     optional=True,
-                    tooltip="Enable Google Search grounding (Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)",
+                    tooltip="Enable Google Search grounding (Nano Banana 3, Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)",
                 ),
                 IO.Image.Input(
                     "additional_images",

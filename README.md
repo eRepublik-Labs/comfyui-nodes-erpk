@@ -193,27 +193,27 @@ Google Gemini API integration for text generation, vision analysis, multi-turn c
 #### Nodes
 
 - **Gemini API Config** - Initialize Gemini API connection (API key configuration). Optional if API key is configured in ComfyUI Settings or config.ini -- Gemini nodes can run standalone.
-- **Gemini Text Generation** - General-purpose text generation with model selection (Gemini 4 Hydrogen, 4 Carbon, 4 Argon, 3.1 Pro Preview, 3.8/3.7/3.6/3.5 Flash, 3.5 Flash-Lite)
+- **Gemini Text Generation** - General-purpose text generation with model selection (Gemini 4 Hydrogen, 4 Neon, 4 Carbon, 4 Argon (deprecated; served by 4 Carbon starting 2026-12-15), 3.1 Pro Preview, 3.8/3.7/3.6/3.5 Flash, 3.5 Flash-Lite)
 - **Gemini Chat** - Multi-turn conversations with automatic context preservation
 - **Gemini Vision** - Analyze images with multimodal capabilities. Vision and Detect take a `media_resolution` widget; `low` spends about a quarter of the image tokens of `high`
 - **Gemini Detect** - Open-vocabulary object detection: name objects (or leave empty to detect everything prominent) and get normalized regions on an `ERPK_REGIONS` output that wires into the Regional Prompt Builder's `regions` input
-- **Gemini Image Generation** - Generate images from text descriptions (Nano Banana 2.1, 3.1 Flash, 3.1 Flash Lite, 3 Pro; 0.5K to 4K resolution, up to 14 aspect ratios, Google Search grounding on all but 3.1 Flash Lite)
-- **Gemini Image Edit** - Edit and modify images with natural language prompts (up to 14 reference images, same model and resolution options). Connect an IMAGE, or pick or drop up to 14 files onto the grid on the node, and each file goes to the model at its own size
+- **Gemini Image Generation** - Generate images from text descriptions (Nano Banana 3 (default), Nano Banana 2.1, 3.1 Flash, 3.1 Flash Lite, 3 Pro; 0.5K to 8K resolution, up to 14 aspect ratios, Google Search grounding on all but 3.1 Flash Lite). Nano Banana 3 adds 8K, a transparent background and minimal/medium/high thinking, and a `mask` output carries the image's alpha
+- **Gemini Image Edit** - Edit and modify images with natural language prompts (up to 14 reference images, same model, resolution, background and thinking options, and the same `mask` output). Connect an IMAGE, or pick or drop up to 14 files onto the grid on the node, and each file goes to the model at its own size
 - **Gemini System Instruction** - Set persistent system-level instructions to guide model behavior
 - **Gemini Safety Settings** - Configure content safety filters (strict/balanced/permissive presets or custom)
 
 #### Video Generation Nodes
 
 - **Gemini Omni Video Generation** - Generate video with sound of a chosen length, 3-15s (360p to 4k), from a prompt or start image via Gemini Omni Flash (returns in one call; 1080p/4k arrive through the Files API)
-- **Gemini Omni Reference to Video** - Generate video featuring the subjects in reference images via Gemini Omni Flash
+- **Gemini Omni Reference to Video** - Generate video featuring the subjects in up to 6 reference images via Gemini Omni Flash
 
 **Key Benefits:**
-- Support for Gemini 4 Hydrogen (default), 4 Carbon, 4 Argon, 3.1 Pro Preview, 3.8, 3.7, 3.6 and 3.5 Flash, and 3.5 Flash-Lite
-- **Thinking level** control across all models (none/minimal/low/medium/high/xhigh). `none` keeps the model's default thinking; the node raises `minimal` to `low` and lowers `xhigh` to `high` on models that reject them (only Gemini 4 Hydrogen takes `xhigh`)
+- Support for Gemini 4 Hydrogen (default), 4 Neon, 4 Carbon, 4 Argon (deprecated), 3.1 Pro Preview, 3.8, 3.7, 3.6 and 3.5 Flash, and 3.5 Flash-Lite
+- **Thinking level** control across all models (none/minimal/low/medium/high/xhigh). `none` keeps the model's default thinking; the node raises `minimal` to `low` and lowers `xhigh` to `high` on models that reject them (only Gemini 4 Hydrogen and 4 Neon take `xhigh`)
 - **Omni Flash video generation** from text, a start image or reference images
 - Each node selects its own model for maximum flexibility
 - State-of-the-art reasoning with Gemini 3.1 Pro Preview
-- Image generation with Nano Banana 2.1 (recommended), 3.1 Flash, 3.1 Flash Lite, and 3 Pro (0.5K to 4K resolution, model-dependent)
+- Image generation with Nano Banana 3 (default), Nano Banana 2.1, 3.1 Flash, 3.1 Flash Lite, and 3 Pro (0.5K to 8K resolution, model-dependent)
 - Image editing with natural language instructions (up to 14 reference images)
 - Simple, straightforward API integration
 - Vision capabilities with batch image support
