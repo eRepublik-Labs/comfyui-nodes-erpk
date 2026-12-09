@@ -22,7 +22,15 @@ from anthropic import Anthropic
 from anthropic._constants import MODEL_NONSTREAMING_TOKENS
 import configparser
 
-from ..models import DEFAULT_TEXT_MODEL, thinking_off_config
+from ..models import (
+    CACHE_TTL_OPTIONS,
+    DEFAULT_CACHE_TTL,
+    DEFAULT_TEXT_MODEL,
+    SPEED_OPTIONS,
+    STANDARD_SPEED,
+    speed_params,
+    thinking_off_config,
+)
 
 
 @functools.lru_cache(maxsize=1)
@@ -86,7 +94,8 @@ class ClaudeClient:
     - Streaming and non-streaming requests
     - SDK retries (MAX_RETRIES, exponential backoff honouring retry-after) on
       429, 408/409, connection errors and 5xx, for every request path
-    - Automatic prompt caching (top-level cache_control)
+    - Automatic prompt caching (top-level cache_control, 5m or 1h TTL)
+    - Fast mode (speed "fast") on the models that offer it
     - Token usage tracking
     """
 
@@ -107,7 +116,9 @@ class ClaudeClient:
         model: str = DEFAULT_MODEL,
         enable_streaming: bool = False,
         enable_caching: bool = True,
-        config_path: Optional[str] = None
+        config_path: Optional[str] = None,
+        speed: str = STANDARD_SPEED,
+        cache_ttl: str = DEFAULT_CACHE_TTL,
     ):
         """
         Initialize Claude API client.
@@ -118,8 +129,21 @@ class ClaudeClient:
             enable_streaming: Enable streaming responses
             enable_caching: Send automatic prompt caching (top-level cache_control)
             config_path: Path to config.ini file
+            speed: "standard", or "fast" (checked per request against the
+                model the request goes to; see models.FAST_MODELS)
+            cache_ttl: Lifetime of a prompt-cache write, "5m" or "1h"; has
+                no effect with enable_caching off
+
+        Raises:
+            ValueError: An unknown speed or cache_ttl, or no API key found
         """
+        if speed not in SPEED_OPTIONS:
+            raise ValueError(f"Unknown speed '{speed}'; choose one of: {', '.join(SPEED_OPTIONS)}")
+        if cache_ttl not in CACHE_TTL_OPTIONS:
+            raise ValueError(f"Unknown cache_ttl '{cache_ttl}'; choose one of: {', '.join(CACHE_TTL_OPTIONS)}")
         self.model = model
+        self.speed = speed
+        self.cache_ttl = cache_ttl
         self.enable_streaming = enable_streaming
         self.enable_caching = enable_caching
 
@@ -201,12 +225,15 @@ class ClaudeClient:
             "messages": messages,
             "thinking": thinking_off_config(model, effort) if thinking_off else self.THINKING,
         }
+        params.update(speed_params(model, self.speed))
         if system:
             params["system"] = system
         if self.enable_caching:
             # Automatic caching: the API places the breakpoint on the last
             # cacheable block. Prompts below the model's minimum are not cached.
             params["cache_control"] = {"type": "ephemeral"}
+            if self.cache_ttl != DEFAULT_CACHE_TTL:
+                params["cache_control"]["ttl"] = self.cache_ttl
         params.update(kwargs)
         if effort:
             params["output_config"] = {**params.get("output_config", {}), "effort": effort}
@@ -216,36 +243,55 @@ class ClaudeClient:
         """Add a response's tokens and cost, priced by the model that answered.
 
         usage.input_tokens excludes cached tokens, which are billed separately:
-        cache reads at the hit price, cache creation at the 5-minute write price
-        (automatic caching uses the 5-minute TTL). A model with a long-context
-        tier prices the whole response by its total prompt size.
+        cache reads at the hit price, cache creation at the 5-minute or 1-hour
+        write price as usage.cache_creation splits it (a response without that
+        split wrote with the TTL this client requests). A response that ran
+        fast (usage.speed) is priced at the model's fast rates. A model with a
+        long-context tier prices the whole response by its total prompt size.
         """
         usage = message.usage
+        cache_write = getattr(usage, "cache_creation_input_tokens", None) or 0
+        by_ttl = getattr(usage, "cache_creation", None)
+        if by_ttl is not None:
+            write_5m, write_1h = by_ttl.ephemeral_5m_input_tokens, by_ttl.ephemeral_1h_input_tokens
+        elif self.cache_ttl == "1h":
+            write_5m, write_1h = 0, cache_write
+        else:
+            write_5m, write_1h = cache_write, 0
         tokens = {
             "input": usage.input_tokens,
             "output": usage.output_tokens,
             "cache_read": getattr(usage, "cache_read_input_tokens", None) or 0,
-            "cache_write": getattr(usage, "cache_creation_input_tokens", None) or 0,
+            "cache_write_5m": write_5m,
+            "cache_write_1h": write_1h,
         }
+        fast = getattr(usage, "speed", None) == "fast"
+        priced_as = f"{message.model} (fast)" if fast else message.model
         prices = model_prices().get(message.model)
+        if prices is not None and fast:
+            prices = prices.get("fast")
         with self._usage_lock:
             self.total_input_tokens += tokens["input"]
             self.total_output_tokens += tokens["output"]
             self.cache_read_tokens += tokens["cache_read"]
-            self.cache_creation_tokens += tokens["cache_write"]
+            self.cache_creation_tokens += cache_write
             if prices is None:
-                print(f"[Claude] Warning: no price for model {message.model!r}; its usage is not costed")
-                self.unpriced_models.add(message.model)
+                print(f"[Claude] Warning: no price for model {priced_as!r}; its usage is not costed")
+                self.unpriced_models.add(priced_as)
                 return
-            prices = tier_prices(prices, tokens["input"] + tokens["cache_read"] + tokens["cache_write"])
+            prices = tier_prices(prices, tokens["input"] + tokens["cache_read"] + cache_write)
             per_mtok = {
                 "input": prices["input_price_per_mtok"],
                 "output": prices["output_price_per_mtok"],
                 "cache_read": prices["cache_read_price_per_mtok"],
-                "cache_write": prices["cache_write_5m_price_per_mtok"],
+                "cache_write_5m": prices["cache_write_5m_price_per_mtok"],
+                "cache_write_1h": prices["cache_write_1h_price_per_mtok"],
             }
-            for kind, count in tokens.items():
-                self.costs_usd[kind] += count / 1_000_000 * per_mtok[kind]
+            cost = {kind: count / 1_000_000 * per_mtok[kind] for kind, count in tokens.items()}
+            self.costs_usd["input"] += cost["input"]
+            self.costs_usd["output"] += cost["output"]
+            self.costs_usd["cache_read"] += cost["cache_read"]
+            self.costs_usd["cache_write"] += cost["cache_write_5m"] + cost["cache_write_1h"]
             self.cache_savings_usd += tokens["cache_read"] / 1_000_000 * (per_mtok["input"] - per_mtok["cache_read"])
 
     def _sdk_requires_streaming(self, params: Dict[str, Any]) -> bool:

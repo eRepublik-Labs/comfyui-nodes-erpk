@@ -80,6 +80,8 @@ Initializes the Claude API client. Optional if API key is configured in ComfyUI 
 - `api_key`: Optional API key (uses Settings/config if empty)
 - `enable_streaming`: Enable streaming responses
 - `enable_caching`: Send automatic prompt caching (see [Prompt Caching](#prompt-caching))
+- `speed`: `standard` (default) or `fast` (see [Fast Mode](#fast-mode)); fast works on Opus 5.5 and Fable 5.2 only
+- `cache_ttl`: `5m` (default) or `1h`, the lifetime of a prompt-cache write; no effect with `enable_caching` off
 
 **Outputs:**
 - `client`: Claude API client instance
@@ -204,7 +206,7 @@ Display cumulative token usage and costs for a client.
 - `reset_stats`: Reset stats after displaying
 
 **Outputs:**
-- `stats`: Formatted usage statistics. Each response is priced by the model that answered it (input, output, cache reads, 5-minute cache writes); a model missing from `pricing.json` is listed as not costed
+- `stats`: formatted usage statistics. Usage Stats prices each response by the model that answered it (input, output, cache reads, 5-minute and 1-hour cache writes), at that model's fast rates when the response ran fast. It lists a model missing from `pricing.json`, or a fast response from a model with no fast price, as not costed
 
 ### Tool Use Nodes
 
@@ -300,11 +302,11 @@ Each style has custom system prompts that guide Claude to generate appropriate d
 ## Cost Optimization
 
 ### Prompt Caching
-Enabled by default (`enable_caching` on Claude API Client). Each request carries a top-level `cache_control: {"type": "ephemeral"}`, Anthropic's automatic caching: the API caches the longest reusable prompt prefix (system prompt, then messages).
+Enabled by default (`enable_caching` on Claude API Client). Each request carries a top-level `cache_control: {"type": "ephemeral"}`, Anthropic's automatic caching: the API caches the longest reusable prompt prefix (system prompt, then messages). With `cache_ttl` set to `1h` it carries `{"type": "ephemeral", "ttl": "1h"}`.
 
 **How it works:**
-- The first request writes the prefix to a 5-minute cache, billed at 1.25x the input price
-- A repeat within 5 minutes reads it at the cache-read price: 0.1x input on most models, 0.05x on Opus 5.5 and Sonnet 5.5, 0.025x on Fable 5.2 and Fable 5.1
+- The first request writes the prefix to a 5-minute cache, billed at 1.25x the input price, or with `cache_ttl` `1h` to a 1-hour cache, billed at 2x
+- A repeat within the cache's lifetime reads it at the cache-read price: 0.1x input on most models, 0.05x on Opus 5.5 and Sonnet 5.5, 0.025x on Fable 5.2 and Fable 5.1
 - Prompts below the model's minimum cacheable length are not cached
 - Measured 2026-10-01 on Sonnet 5.5: a 7,226-token system prompt sent twice wrote 7,226 cache tokens on the first call and read 7,226 on the second
 
@@ -312,7 +314,20 @@ Enabled by default (`enable_caching` on Claude API Client). Each request carries
 - Input: $2
 - Output: $10
 - 5-minute cache write: $2.50
+- 1-hour cache write: $4
 - Cache read: $0.10
+
+A 1-hour write costs more than a 5-minute one, so it pays off when requests read the same prefix at least twice and the repeats come more than 5 minutes apart. Usage Stats costs each write at the price of the TTL the response reports in `usage.cache_creation`.
+
+### Fast Mode
+`speed` on Claude API Client. `fast` sends `speed: "fast"`, which generates output up to 2.5x faster at premium prices:
+
+| Model | Input | Output | Source |
+|---|---|---|---|
+| Opus 5.5 | $8/1M | $40/1M | measured 2026-12-09 (200, `usage.speed` fast) |
+| Fable 5.2 | $16/1M | $80/1M | Anthropic's fast-mode docs; unmeasured, the key used for testing has no Fable access |
+
+Cache reads and writes on a fast response cost the same multiples of the fast input price as at standard speed (Anthropic: caching multipliers apply on top of fast mode pricing). Every other model rejects `speed`, so the node stops with an error naming the model before any request. The check runs on the model each request goes to, so a fast client connected to a Messages node whose `model` widget picks, say, Haiku 5.5 fails there. The node does not offer Opus 5 fast: it needs a beta header, and the key used for testing has a fast-mode limit of 0 on it. `standard` sends no `speed` field.
 
 ### Effort
 Text Generation, Conversation, Prompt Enhancer, Vision Analysis and Structured Output have an `effort` widget (low, medium, high, xhigh, max). Lower effort spends fewer thinking and output tokens. `(model default)` sends nothing, so each model keeps its own default (high; medium on Opus 5.5 and Haiku 5.5)
@@ -328,7 +343,7 @@ The same five nodes have a `thinking` widget after `effort`. `adaptive` (the def
 | Haiku 5.5 | `{"type": "disabled"}` | (model default), low, medium, high |
 | Opus 5.5, Fable 5.2, Fable 5.1, Fable 5 | always think | none |
 
-A choice outside this table stops the node with an error before any request, so Anthropic bills nothing and nothing runs with thinking quietly back on. Measured on the live API on 2026-11-18, except the Fable rows. Those come from Anthropic's thinking troubleshooting page and are unmeasured, because the key used for testing has no Fable access.
+A choice outside this table stops the node with an error before any request, so Anthropic bills nothing and nothing runs with thinking quietly back on. Live API calls measured every row except the Fable rows: which `off` setting each model takes, and the rejected efforts xhigh and max, on 2026-11-18; the allowed efforts low, medium and high on 2026-12-09. The Fable rows come from Anthropic's thinking troubleshooting page, unmeasured, because the key used for testing has no Fable access.
 
 ### Token Management
 - Use Token Counter node to check prompt lengths before generation
@@ -448,7 +463,7 @@ Go to **Settings > ERPK > API Keys** (or right-click canvas > **ERPK Settings**)
 
 ### Caching Behavior
 - Automatic caching via top-level `cache_control` when `enable_caching` is on
-- Cache duration: 5 minutes, refreshed on each hit
+- Cache duration: 5 minutes, or 1 hour with `cache_ttl` `1h`, refreshed on each hit
 - Cache reads and writes tracked and costed in Usage Stats
 
 ## API Reference

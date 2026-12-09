@@ -54,9 +54,11 @@ def effort_kwargs(value):
 
 
 # The thinking object that turns thinking off on each model, and the efforts
-# the model rejects alongside it (400, measured 2026-11-18). Sonnet 5.5 takes
-# between_tools in place of disabled. A model absent here always thinks and
-# rejects both: Opus 5.5 (measured) and every Fable (read in the docs).
+# the model rejects alongside it (400, measured 2026-11-18). Effort low,
+# medium and high with thinking off returned 200 on each (measured
+# 2026-12-09). Sonnet 5.5 takes between_tools in place of disabled. A model
+# absent here always thinks and rejects both: Opus 5.5 (measured) and every
+# Fable (read in the docs).
 THINKING_OFF = {
     "claude-sonnet-5-5": ({"type": "between_tools"}, ("xhigh", "max")),
     "claude-sonnet-5": ({"type": "disabled"}, ()),
@@ -90,6 +92,37 @@ def thinking_input():
 def thinking_kwargs(value):
     """send_request kwargs for a thinking widget value; empty for adaptive."""
     return {} if value in (None, THINKING_ADAPTIVE) else {"thinking_off": True}
+
+
+# Models that take speed "fast" on the Messages API without a beta header.
+# Opus 5.5 is measured (200 with usage.speed "fast", 2026-12-09). Fable 5.2 is
+# read in the fast-mode docs and unmeasured: the key used for testing has no
+# Fable access. Opus 5 is left out: it needs the fast-mode beta header, and
+# the key used for testing has a fast-mode limit of 0 on it (429, measured
+# 2026-12-09).
+FAST_MODELS = ("claude-opus-5-5", "claude-fable-5-2")
+STANDARD_SPEED = "standard"
+SPEED_OPTIONS = [STANDARD_SPEED, "fast"]
+
+# Prompt-cache lifetimes. 5m is the API default and is sent without a ttl.
+DEFAULT_CACHE_TTL = "5m"
+CACHE_TTL_OPTIONS = [DEFAULT_CACHE_TTL, "1h"]
+
+
+def speed_params(model, speed):
+    """Messages body fields for speed on model: none for standard.
+
+    Raises ValueError for fast on a model without fast mode, so the request
+    never reaches the API.
+    """
+    if speed == STANDARD_SPEED:
+        return {}
+    if model not in FAST_MODELS:
+        raise ValueError(
+            f"speed '{speed}' is not available on {model}. Models that accept it: "
+            f"{', '.join(FAST_MODELS)}. Set speed to standard or pick one of those models"
+        )
+    return {"speed": speed}
 
 
 def thinking_off_config(model, effort):
