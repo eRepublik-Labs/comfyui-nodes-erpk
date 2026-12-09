@@ -445,3 +445,51 @@ def test_image_temperature_tooltip_states_the_1_0_ceiling():
         temp = [i for i in node_cls.define_schema().inputs if i.id == "temperature"][0]
         assert temp.max == 2.0
         assert "maximum temperature of 1.0" in temp.tooltip
+
+
+# --- Nano Banana 3 (aistudio.google.com/docs/models/gemini-nano-banana-3 and
+# /docs/image-generation, READ 2026-12-09; probe rows in
+# .cs/artifacts/model-study-2026-12-09/gemini_image_probe_results.jsonl) -------
+
+NANO_BANANA_3 = "gemini-nano-banana-3"
+
+
+def test_nano_banana_3_is_offered_first_and_is_the_default():
+    assert IMAGE_MODELS[0] == NANO_BANANA_3
+    assert GeminiClient.DEFAULT_IMAGE_MODEL == NANO_BANANA_3
+
+
+def test_nano_banana_3_sends_every_size_up_to_8k():
+    # 1K 1024, 2K 2048, 4K 4096, 8K 8192 square (i001-i004).
+    for size in ("1K", "2K", "4K", "8K"):
+        assert _resolve_image_size(NANO_BANANA_3, size) == size
+
+
+def test_nano_banana_3_has_no_half_k_tier():
+    # "512" -> 400 "Image size 512 is not supported for this model" (i006).
+    assert _resolve_image_size(NANO_BANANA_3, "0.5K") == "1K"
+
+
+@pytest.mark.parametrize("model, expected", [
+    ("gemini-nano-banana-2.1", "4K"),
+    ("gemini-3.1-flash-image", "4K"),
+    ("gemini-3-pro-image", "4K"),
+    (NANO_BANANA_2_LITE, "1K"),
+])
+def test_8k_on_a_model_without_it_uses_its_largest_size(model, expected):
+    # 400 "Unsupported image_size '8K'. Supported values are: 1K, 2K, 4K, 512,
+    # 512P, 512PX." on each (i014, i016, i018, i020).
+    assert _resolve_image_size(model, "8K") == expected
+
+
+def test_nano_banana_3_takes_all_fourteen_ratios():
+    # All 14 returned 200 at 1K with the documented sizes (i001, i010-i012, i022-i031).
+    for ratio in ("1:1", "1:4", "1:8", "2:3", "3:2", "3:4", "4:1", "4:3",
+                  "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"):
+        assert _resolve_aspect_ratio(NANO_BANANA_3, ratio) == ratio
+
+
+def test_nano_banana_3_waits_15_minutes():
+    # Image guide Limitations: 300 s or more for 4K/8K at high thinking.
+    from erpk.gemini.gemini_api.cooperative_call import resolve_timeout_ms
+    assert resolve_timeout_ms(NANO_BANANA_3) == 900000

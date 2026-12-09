@@ -83,6 +83,7 @@ class GeminiClient:
 
     # Image generation models
     IMAGE_MODELS = [
+        "gemini-nano-banana-3",
         "gemini-nano-banana-2.1",
         "gemini-3.1-flash-image",
         "gemini-3.1-flash-lite-image",
@@ -91,7 +92,7 @@ class GeminiClient:
 
     # Default configuration
     DEFAULT_MODEL = "gemini-4-hydrogen"
-    DEFAULT_IMAGE_MODEL = "gemini-nano-banana-2.1"
+    DEFAULT_IMAGE_MODEL = "gemini-nano-banana-3"
     DEFAULT_MAX_TOKENS = 8192
     DEFAULT_TEMPERATURE = 0.7
 

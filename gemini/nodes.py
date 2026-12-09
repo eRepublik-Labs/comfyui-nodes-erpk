@@ -49,10 +49,15 @@ _NO_MINIMAL_THINKING = {"gemini-3.7-flash", "gemini-3.8-flash", "gemini-3.1-pro-
 _XHIGH_THINKING = {"gemini-4-hydrogen", "gemini-4-neon"}
 
 
+# Every image_size widget value, smallest first.
+_IMAGE_SIZE_ORDER = ["0.5K", "1K", "2K", "4K", "8K"]
+
 # Output resolutions each image model accepts, smallest first, per
 # https://ai.google.dev/gemini-api/docs/image-generation. A model absent from
 # this map gets the requested size unchanged.
 _IMAGE_SIZES = {
+    # 8K -> 8192x8192; "512" -> 400 (probed 2026-12-09)
+    "gemini-nano-banana-3": ["1K", "2K", "4K", "8K"],
     "gemini-nano-banana-2.1": ["1K", "2K", "4K"],  # "512" -> 400 (probed 2026-10-14)
     "gemini-3.1-flash-image": ["0.5K", "1K", "2K", "4K"],
     "gemini-3.1-flash-lite-image": ["1K"],    # Nano Banana 2 Lite emits 1K only
@@ -69,15 +74,18 @@ _IMAGE_SIZE_WIRE_VALUES = {"0.5K": "512"}
 def _resolve_image_size(model, image_size):
     """Return the image_size to send for this model, or None to omit the field.
 
-    A request the model does not support is clamped to its smallest size rather
-    than rejected: the user finds out at queue time either way, and clamping
-    still returns an image.
+    A size the model does not support is clamped rather than rejected: to the
+    model's largest size not above the request, or to its smallest size when
+    the request is below them all. The user finds out at queue time either
+    way, and clamping still returns an image.
     """
     if image_size == "default":
         return None
     allowed = _IMAGE_SIZES.get(model)
     if allowed is not None and image_size not in allowed:
-        clamped = allowed[0]
+        rank = _IMAGE_SIZE_ORDER.index(image_size)
+        not_above = [size for size in allowed if _IMAGE_SIZE_ORDER.index(size) <= rank]
+        clamped = not_above[-1] if not_above else allowed[0]
         print(f"[Gemini] {model} supports {allowed} only; using {clamped} instead of {image_size}")
         image_size = clamped
     return _IMAGE_SIZE_WIRE_VALUES.get(image_size, image_size)
@@ -113,6 +121,27 @@ def _resolve_aspect_ratio(model, aspect_ratio):
     clamped = min(allowed, key=lambda r: abs(_ratio_log(r) - target))
     print(f"[Gemini] {model} does not support aspect ratio {aspect_ratio}; using {clamped}")
     return clamped
+
+
+def _generate_image_sync(image_client, contents, config):
+    """Send one image request with the model's timeout, and return the response.
+
+    A timeout is final, not retried: Google may already have generated and
+    billed the image, and a resend bills it again.
+    """
+    from google.genai import types
+    from .gemini_api.cooperative_call import call_with_retry, resolve_timeout_ms
+
+    timeout_ms = resolve_timeout_ms(image_client.model_name)
+    config.http_options = types.HttpOptions(timeout=timeout_ms)
+    return call_with_retry(
+        image_client.client.models.generate_content,
+        model=image_client.model_name,
+        contents=contents,
+        config=config,
+        timeout_s=timeout_ms / 1000.0,
+        retry_timeouts=False,
+    )
 
 
 # Image models without Google Search grounding (lite model page: "Search
@@ -1272,14 +1301,16 @@ class GeminiImageGeneration(IO.ComfyNode):
                              "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"],
                     default="default",
                     optional=True,
-                    tooltip="Image aspect ratio. Nano Banana 2.1 and 3.1 Flash take all 14; 3.1 Flash Lite and 3 Pro have no 1:4, 4:1, 1:8 or 8:1 and use the closest supported ratio instead.",
+                    tooltip="Image aspect ratio. Nano Banana 3, 2.1 and 3.1 Flash take all 14; 3.1 Flash Lite and 3 Pro have no 1:4, 4:1, 1:8 or 8:1 and use the closest supported ratio instead.",
                 ),
                 IO.Combo.Input(
                     "image_size",
-                    options=["default", "0.5K", "1K", "2K", "4K"],
+                    options=["default", "0.5K", "1K", "2K", "4K", "8K"],
                     default="default",
                     optional=True,
-                    tooltip="Image resolution. 3.1 Flash: 0.5K-4K. Nano Banana 2.1 and 3 Pro: 1K-4K. 3.1 Flash Lite: 1K only. Unsupported sizes use the model's smallest size.",
+                    tooltip=("Image resolution. Nano Banana 3: 1K-8K. 3.1 Flash: 0.5K-4K. Nano Banana 2.1 and "
+                             "3 Pro: 1K-4K. 3.1 Flash Lite: 1K only. A size above the model's largest uses its "
+                             "largest; 0.5K on a model without it uses 1K. 8K bills about $0.34 per image."),
                 ),
                 IO.Combo.Input(
                     "response_modalities",
@@ -1389,14 +1420,8 @@ class GeminiImageGeneration(IO.ComfyNode):
             if image_config_params:
                 config.image_config = types.ImageConfig(**image_config_params)
 
-            from .gemini_api.cooperative_call import call_with_retry
             response = await asyncio.to_thread(
-                call_with_retry,
-                image_client.client.models.generate_content,
-                model=image_client.model_name,
-                contents=[prompt.strip()],
-                config=config,
-            )
+                _generate_image_sync, image_client, [prompt.strip()], config)
 
             image_tensor = None
             description_text = ""
@@ -1520,14 +1545,16 @@ class GeminiImageEdit(IO.ComfyNode):
                              "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9"],
                     default="default",
                     optional=True,
-                    tooltip="Image aspect ratio. Nano Banana 2.1 and 3.1 Flash take all 14; 3.1 Flash Lite and 3 Pro have no 1:4, 4:1, 1:8 or 8:1 and use the closest supported ratio instead.",
+                    tooltip="Image aspect ratio. Nano Banana 3, 2.1 and 3.1 Flash take all 14; 3.1 Flash Lite and 3 Pro have no 1:4, 4:1, 1:8 or 8:1 and use the closest supported ratio instead.",
                 ),
                 IO.Combo.Input(
                     "image_size",
-                    options=["default", "0.5K", "1K", "2K", "4K"],
+                    options=["default", "0.5K", "1K", "2K", "4K", "8K"],
                     default="default",
                     optional=True,
-                    tooltip="Image resolution. 3.1 Flash: 0.5K-4K. Nano Banana 2.1 and 3 Pro: 1K-4K. 3.1 Flash Lite: 1K only. Unsupported sizes use the model's smallest size.",
+                    tooltip=("Image resolution. Nano Banana 3: 1K-8K. 3.1 Flash: 0.5K-4K. Nano Banana 2.1 and "
+                             "3 Pro: 1K-4K. 3.1 Flash Lite: 1K only. A size above the model's largest uses its "
+                             "largest; 0.5K on a model without it uses 1K. 8K bills about $0.34 per image."),
                 ),
                 IO.Combo.Input(
                     "response_modalities",
@@ -1684,14 +1711,8 @@ class GeminiImageEdit(IO.ComfyNode):
 
             contents = pil_images + [prompt.strip()]
 
-            from .gemini_api.cooperative_call import call_with_retry
             response = await asyncio.to_thread(
-                call_with_retry,
-                image_client.client.models.generate_content,
-                model=image_client.model_name,
-                contents=contents,
-                config=config,
-            )
+                _generate_image_sync, image_client, contents, config)
 
             image_tensor = None
             description_text = ""
