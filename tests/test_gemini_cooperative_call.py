@@ -51,6 +51,36 @@ def test_timeout_raised_by_fn_propagates_at_once():
     assert time.monotonic() - start < 1.0
 
 
+def test_a_call_that_finishes_just_after_a_poll_tick_returns_its_result(monkeypatch):
+    # The poll tick times out, then the call completes before done() is read.
+    from concurrent.futures import TimeoutError as FutureTimeoutError
+
+    from erpk.gemini.gemini_api import cooperative_call
+
+    class _LateFuture:
+        def __init__(self):
+            self.polls = 0
+
+        def result(self, timeout=None):
+            self.polls += 1
+            if self.polls == 1:
+                raise FutureTimeoutError()
+            return "ok"
+
+        def done(self):
+            return True
+
+        def cancel(self):
+            return False
+
+    class _Executor:
+        def submit(self, fn, *args, **kwargs):
+            return _LateFuture()
+
+    monkeypatch.setattr(cooperative_call, "_executor", _Executor())
+    assert call_with_interrupt(lambda: None, timeout_s=5, poll_interval_s=0.05) == "ok"
+
+
 def test_raises_interrupted_when_flag_flips_mid_call():
     flips = {"n": 0}
 

@@ -92,9 +92,11 @@ def call_with_interrupt(
             return future.result(timeout=poll_interval_s)
         except FutureTimeoutError:
             # Since Python 3.11 this is the builtin TimeoutError, so a
-            # TimeoutError raised by fn itself lands here too; re-raise it.
+            # TimeoutError raised by fn itself lands here too. A done future
+            # holds fn's own outcome, whether it finished before or just after
+            # the tick: return its result or raise its error.
             if future.done():
-                raise
+                return future.result()
         if is_interrupted():
             future.cancel()
             raise GeminiCallInterrupted("Gemini call aborted by ComfyUI /interrupt")
