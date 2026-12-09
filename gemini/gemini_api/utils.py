@@ -99,23 +99,32 @@ class ImageConverter:
         return tensor
 
     @staticmethod
-    def bytes_to_tensor(image_bytes: bytes):
+    def bytes_to_image_and_mask(image_bytes: bytes):
         """
-        Convert image bytes to ComfyUI tensor format.
+        Decode image bytes into a ComfyUI IMAGE and MASK.
+
+        The mask is 1 - alpha, as ComfyUI's LoadImage builds it. An image
+        without an alpha channel gives an all-zero mask of its own size.
 
         Args:
             image_bytes: Raw image bytes
 
         Returns:
-            ComfyUI tensor [1, H, W, C] with values in [0, 1]
+            (image [1, H, W, 3], mask [1, H, W]), values in [0, 1]
         """
+        import torch
         from io import BytesIO
 
-        # Load image from bytes
         pil_image = Image.open(BytesIO(image_bytes))
-
-        # Convert to tensor
-        return ImageConverter.pil_to_tensor(pil_image)
+        # A palette PNG keeps its transparent index outside the bands.
+        if pil_image.mode == "P" and "transparency" in pil_image.info:
+            pil_image = pil_image.convert("RGBA")
+        if "A" in pil_image.getbands():
+            alpha = np.array(pil_image.getchannel("A")).astype(np.float32) / 255.0
+            mask = 1.0 - torch.from_numpy(alpha)
+        else:
+            mask = torch.zeros((pil_image.height, pil_image.width), dtype=torch.float32)
+        return ImageConverter.pil_to_tensor(pil_image), mask.unsqueeze(0)
 
 
 class SafetySettings:

@@ -1403,6 +1403,7 @@ class GeminiImageGeneration(IO.ComfyNode):
             outputs=[
                 IO.Image.Output("image"),
                 IO.String.Output("description"),
+                IO.Mask.Output("mask"),
             ],
         )
 
@@ -1513,13 +1514,13 @@ class GeminiImageGeneration(IO.ComfyNode):
                         continue
 
                     if isinstance(image_data, bytes):
-                        image_tensor = ImageConverter.bytes_to_tensor(image_data)
+                        image_tensor, mask_tensor = ImageConverter.bytes_to_image_and_mask(image_data)
                         print(f"[Gemini] Image generated successfully: {image_tensor.shape}")
                     elif isinstance(image_data, str):
                         import base64
                         decoded_data = base64.b64decode(image_data)
                         if len(decoded_data) > 0:
-                            image_tensor = ImageConverter.bytes_to_tensor(decoded_data)
+                            image_tensor, mask_tensor = ImageConverter.bytes_to_image_and_mask(decoded_data)
                             print(f"[Gemini] Image generated successfully: {image_tensor.shape}")
 
             if image_tensor is None:
@@ -1549,7 +1550,7 @@ class GeminiImageGeneration(IO.ComfyNode):
             if description_text:
                 print(f"[Gemini] Also got description: {description_text[:100]}...")
 
-            return IO.NodeOutput(image_tensor, description_text)
+            return IO.NodeOutput(image_tensor, description_text, mask_tensor)
 
         except Exception as e:
             error_msg = f"Failed to generate image: {str(e)}"
@@ -1681,6 +1682,7 @@ class GeminiImageEdit(IO.ComfyNode):
             outputs=[
                 IO.Image.Output("image"),
                 IO.String.Output("description"),
+                IO.Mask.Output("mask"),
             ],
         )
 
@@ -1825,13 +1827,13 @@ class GeminiImageEdit(IO.ComfyNode):
                         continue
 
                     if isinstance(image_data, bytes):
-                        image_tensor = ImageConverter.bytes_to_tensor(image_data)
+                        image_tensor, mask_tensor = ImageConverter.bytes_to_image_and_mask(image_data)
                         print(f"[Gemini] Image edited successfully: {image_tensor.shape}")
                     elif isinstance(image_data, str):
                         import base64
                         decoded_data = base64.b64decode(image_data)
                         if len(decoded_data) > 0:
-                            image_tensor = ImageConverter.bytes_to_tensor(decoded_data)
+                            image_tensor, mask_tensor = ImageConverter.bytes_to_image_and_mask(decoded_data)
                             print(f"[Gemini] Image edited successfully: {image_tensor.shape}")
 
             if image_tensor is None:
@@ -1861,7 +1863,7 @@ class GeminiImageEdit(IO.ComfyNode):
             if description_text:
                 print(f"[Gemini] Also got description: {description_text[:100]}...")
 
-            return IO.NodeOutput(image_tensor, description_text)
+            return IO.NodeOutput(image_tensor, description_text, mask_tensor)
 
         except Exception as e:
             error_msg = f"Failed to edit image: {str(e)}"

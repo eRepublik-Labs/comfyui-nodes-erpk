@@ -273,3 +273,59 @@ def test_thinking_reaches_the_wire(wire, run):
     # google-genai 2.30.1 writes this field by its proto name; the API takes
     # either spelling, as the text nodes' thinking_level shows.
     assert request.body["generationConfig"]["thinkingConfig"] == {"thinking_level": "MINIMAL"}
+
+
+# --- IMAGE and MASK outputs -----------------------------------------------------
+# The mask is 1 - alpha, as ComfyUI's LoadImage builds it. Nano Banana 3 answers
+# background="transparent" with an RGBA PNG (i013) and otherwise with an opaque JPEG (i001).
+
+
+@pytest.mark.parametrize("node_cls", [GeminiImageGeneration, GeminiImageEdit])
+def test_mask_is_the_last_output(node_cls):
+    outputs = node_cls.define_schema().outputs
+    assert [(o.id, o.io_type) for o in outputs] == [
+        ("image", "IMAGE"), ("description", "STRING"), ("mask", "MASK")]
+
+
+def _rgba_png():
+    from PIL import Image
+
+    img = Image.new("RGBA", (3, 1))
+    img.putdata([(10, 20, 30, 0), (40, 50, 60, 255), (70, 80, 90, 51)])
+    buffer = io.BytesIO()
+    img.save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+@pytest.mark.parametrize("run", NODES)
+def test_alpha_becomes_the_mask_and_the_image_keeps_its_colors(models, run):
+    models.set_reply(_image_reply(_rgba_png()))
+    image, description, mask = run(model=NB3, background="transparent").result
+    assert description == ""
+    assert tuple(image.shape) == (1, 1, 3, 3)
+    assert (image[0, 0] * 255).round().tolist() == [[10, 20, 30], [40, 50, 60], [70, 80, 90]]
+    assert tuple(mask.shape) == (1, 1, 3)
+    assert mask[0, 0].tolist() == pytest.approx([1.0, 0.0, 0.8])
+
+
+@pytest.mark.parametrize("run", NODES)
+def test_an_opaque_image_gives_an_all_zero_mask_of_its_size(models, run):
+    models.set_reply(_image_reply(_png_bytes(size=(5, 3))))
+    image, _, mask = run(model=NB3).result
+    assert tuple(image.shape) == (1, 3, 5, 3)
+    assert tuple(mask.shape) == (1, 3, 5)
+    assert mask.abs().sum().item() == 0.0
+
+
+@pytest.mark.parametrize("run", NODES)
+def test_a_palette_png_with_a_transparent_index_masks_that_index(models, run):
+    from PIL import Image
+
+    img = Image.new("P", (2, 1))
+    img.putpalette([0, 0, 0, 255, 255, 255])
+    img.putdata([0, 1])
+    buffer = io.BytesIO()
+    img.save(buffer, "PNG", transparency=0)
+    models.set_reply(_image_reply(buffer.getvalue()))
+    _, _, mask = run(model=NB3).result
+    assert mask[0, 0].tolist() == [1.0, 0.0]
