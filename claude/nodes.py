@@ -49,7 +49,7 @@ class ClaudeAPIClient(IO.ComfyNode):
                     "enable_caching",
                     default=True,
                     optional=True,
-                    tooltip="Send automatic prompt caching. A repeated prompt prefix above the model's minimum length is billed at the cache-read price (0.1x input on most models) after a first call billed at 1.25x.",
+                    tooltip="Send automatic prompt caching. A repeated prompt prefix above the model's minimum length is billed at the cache-read price (0.1x input on most models) after a first call billed at 1.25x (cache_ttl 5m) or 2x (cache_ttl 1h).",
                 ),
                 IO.Combo.Input(
                     "speed",
