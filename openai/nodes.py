@@ -33,6 +33,26 @@ VERBOSITY_TOOLTIP = (
     "Not sent to chat-latest, which accepts the field but ignores it."
 )
 
+SERVICE_TIER_OPTIONS = ["auto", "fast", "flex"]
+
+
+def service_tier_input():
+    """The chat.completions service_tier Combo, appended last."""
+    return IO.Combo.Input(
+        "service_tier",
+        options=SERVICE_TIER_OPTIONS,
+        default="auto",
+        optional=True,
+        tooltip=(
+            "Processing tier. 'auto' sends nothing, and the API serves the request on its "
+            "'default' tier. 'fast' answers sooner at a higher price; chat-latest does not apply it, so the node "
+            "refuses that pair. 'flex' is slower and cheaper and can take minutes; the gpt-6.2 tiers "
+            "and chat-latest reject it. The node logs the tier the API reports; the gpt-5.6 tiers "
+            "report a fast request as 'priority'."
+        ),
+    )
+
+
 RESPONSE_FORMAT_OPTIONS = ["default", "json_object", "json_schema"]
 RESPONSE_FORMAT_TOOLTIP = (
     "Output format. json_object is JSON mode; json_schema is strict Structured "
@@ -41,7 +61,7 @@ RESPONSE_FORMAT_TOOLTIP = (
 
 
 def json_schema_input():
-    """The JSON Schema String for response_format json_schema, appended last."""
+    """The JSON Schema String for response_format json_schema; service_tier_input() follows it."""
     return IO.String.Input(
         "json_schema",
         default="",
@@ -206,6 +226,7 @@ class OpenAITextGeneration(IO.ComfyNode):
                     tooltip="Seed for reproducible outputs (best-effort). Randomizes by default.",
                 ),
                 json_schema_input(),
+                service_tier_input(),
             ],
             outputs=[
                 IO.String.Output("response"),
@@ -230,6 +251,7 @@ class OpenAITextGeneration(IO.ComfyNode):
         verbosity = kwargs.get("verbosity", "default")
         seed = kwargs.get("seed", -1)
         json_schema = kwargs.get("json_schema", "")
+        service_tier = kwargs.get("service_tier", "auto")
 
         if not prompt or not prompt.strip():
             raise ValueError("Prompt cannot be empty")
@@ -260,6 +282,7 @@ class OpenAITextGeneration(IO.ComfyNode):
                 seed=seed if seed != -1 else None,
                 reasoning_effort=reasoning_effort,
                 verbosity=verbosity if verbosity and verbosity != "default" else None,
+                service_tier=service_tier,
             )
 
             if response.get("blocked", False):
@@ -382,6 +405,7 @@ class OpenAIChat(IO.ComfyNode):
                     tooltip="Seed for reproducible outputs (best-effort). Randomizes by default.",
                 ),
                 json_schema_input(),
+                service_tier_input(),
             ],
             outputs=[
                 IO.String.Output("response"),
@@ -409,6 +433,7 @@ class OpenAIChat(IO.ComfyNode):
         verbosity = kwargs.get("verbosity", "default")
         seed = kwargs.get("seed", -1)
         json_schema = kwargs.get("json_schema", "")
+        service_tier = kwargs.get("service_tier", "auto")
 
         if not prompt or not prompt.strip():
             raise ValueError("Prompt cannot be empty")
@@ -451,6 +476,7 @@ class OpenAIChat(IO.ComfyNode):
                 seed=seed if seed != -1 else None,
                 reasoning_effort=reasoning_effort,
                 verbosity=verbosity if verbosity and verbosity != "default" else None,
+                service_tier=service_tier,
             )
 
             text = response.get("text", "")
@@ -560,6 +586,7 @@ class OpenAIVision(IO.ComfyNode):
                     tooltip=RESPONSE_FORMAT_TOOLTIP,
                 ),
                 json_schema_input(),
+                service_tier_input(),
             ],
             outputs=[
                 IO.String.Output("analysis"),
@@ -585,6 +612,7 @@ class OpenAIVision(IO.ComfyNode):
         seed = kwargs.get("seed", -1)
         response_format = kwargs.get("response_format", "default")
         json_schema = kwargs.get("json_schema", "")
+        service_tier = kwargs.get("service_tier", "auto")
 
         if not prompt or not prompt.strip():
             raise ValueError("Prompt cannot be empty")
@@ -611,6 +639,7 @@ class OpenAIVision(IO.ComfyNode):
                 seed=seed if seed != -1 else None,
                 reasoning_effort=reasoning_effort,
                 verbosity=verbosity if verbosity and verbosity != "default" else None,
+                service_tier=service_tier,
             )
 
             if response.get("blocked", False):

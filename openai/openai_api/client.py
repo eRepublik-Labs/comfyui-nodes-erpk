@@ -145,6 +145,31 @@ class OpenAIClient:
         "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
     }
 
+    # Models that apply each chat.completions service_tier (measured
+    # 2026-12-09). 'fast' returned 200 on all eleven text models, but
+    # chat-latest reported tier 'default': accepted, not applied. The gpt-5.6
+    # tiers report a fast request as 'priority'; the gpt-6.x tiers report a
+    # 'priority' request as 'fast'.
+    # 'flex' returned 200 with tier 'flex' on the models below and 400 on the
+    # gpt-6.2 tiers ("This model does not support service_tier=flex. Use
+    # background=true with background_options.completion_window instead.")
+    # and chat-latest ("Invalid service_tier argument"). gpt-6-sol returned
+    # tier 'flex' on 2026-11-18 and no answer within 60 s on 2026-12-09; the
+    # pricing page lists it among the Flex models.
+    SERVICE_TIER_MODELS = {
+        "fast": {
+            "gpt-6.2-sol", "gpt-6.2-astra",
+            "gpt-6.1-sol", "gpt-6.1-terra",
+            "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
+            "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+        },
+        "flex": {
+            "gpt-6.1-sol", "gpt-6.1-terra",
+            "gpt-6-astra", "gpt-6-sol", "gpt-6-luna",
+            "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna",
+        },
+    }
+
     # Codes the API uses to refuse on safety grounds. The images endpoints
     # return moderation_blocked; the chat path has long reported
     # content_policy_violation.
@@ -209,6 +234,22 @@ class OpenAIClient:
             print(f"[OpenAI] {model} does not support reasoning_effort '{effort}'; using 'low'")
             return "low"
         return effort
+
+    @classmethod
+    def _service_tier_for(cls, model: str, tier: Optional[str]) -> Optional[str]:
+        """The service_tier to send, or None to omit it; raises before the call on a model that does not apply it.
+
+        'auto' (or no tier) is omitted; the API then reports tier 'default'.
+        """
+        if tier is None or tier == "auto":
+            return None
+        accepting = cls.SERVICE_TIER_MODELS[tier]
+        if model not in accepting:
+            raise ValueError(
+                f"{model} does not support service_tier '{tier}'. "
+                f"Models that accept it: {', '.join(m for m in cls.MODELS if m in accepting)}."
+            )
+        return tier
 
     @classmethod
     def _models_where(cls, accepts) -> str:
@@ -428,6 +469,7 @@ class OpenAIClient:
         seed: Optional[int] = None,
         reasoning_effort: Optional[str] = None,
         verbosity: Optional[str] = None,
+        service_tier: Optional[str] = None,
         **kwargs
     ) -> Dict[str, Any]:
         from openai import APIError, RateLimitError, APIConnectionError
@@ -496,6 +538,10 @@ class OpenAIClient:
         if seed is not None:
             params["seed"] = seed
 
+        tier = self._service_tier_for(model_to_use, service_tier)
+        if tier:
+            params["service_tier"] = tier
+
         # Retry logic with exponential backoff
         retry_delay = self.INITIAL_RETRY_DELAY
         last_exception = None
@@ -507,6 +553,8 @@ class OpenAIClient:
                 # Extract text from response
                 text = response.choices[0].message.content or ""
                 finish_reason = response.choices[0].finish_reason
+                reported_tier = response.service_tier
+                print(f"[OpenAI] {model_to_use} served on service_tier '{reported_tier}'")
 
                 return {
                     "text": text,
@@ -515,7 +563,8 @@ class OpenAIClient:
                     "usage": {
                         "input_tokens": response.usage.prompt_tokens,
                         "output_tokens": response.usage.completion_tokens,
-                    }
+                    },
+                    "service_tier": reported_tier,
                 }
 
             except RateLimitError as e:
@@ -565,6 +614,7 @@ class OpenAIClient:
         seed: Optional[int] = None,
         reasoning_effort: Optional[str] = None,
         verbosity: Optional[str] = None,
+        service_tier: Optional[str] = None,
         **kwargs
     ) -> Dict[str, Any]:
         """
@@ -582,6 +632,9 @@ class OpenAIClient:
             reasoning_effort: Reasoning depth for reasoning models
                 (none/minimal/low/medium/high/xhigh). Silently dropped for non-reasoning
                 models; 'none' is omitted where the model rejects it.
+            service_tier: 'auto' (or None) omits it; 'fast' or 'flex' is sent
+                where the model applies it and raises ValueError before the
+                call where it does not (SERVICE_TIER_MODELS).
             **kwargs: Additional parameters
 
         Returns:
@@ -592,7 +645,8 @@ class OpenAIClient:
             images=images, max_tokens=max_tokens, temperature=temperature,
             model=model, top_p=top_p, stop_sequences=stop_sequences,
             response_format=response_format, seed=seed,
-            reasoning_effort=reasoning_effort, verbosity=verbosity, **kwargs
+            reasoning_effort=reasoning_effort, verbosity=verbosity,
+            service_tier=service_tier, **kwargs
         )
 
     def _chat_sync(
@@ -607,6 +661,7 @@ class OpenAIClient:
         seed: Optional[int] = None,
         reasoning_effort: Optional[str] = None,
         verbosity: Optional[str] = None,
+        service_tier: Optional[str] = None,
         **kwargs
     ) -> Dict[str, Any]:
         """
@@ -623,6 +678,9 @@ class OpenAIClient:
             reasoning_effort: Reasoning depth for reasoning models
                 (none/minimal/low/medium/high/xhigh). Silently dropped for non-reasoning
                 models; 'none' is omitted where the model rejects it.
+            service_tier: 'auto' (or None) omits it; 'fast' or 'flex' is sent
+                where the model applies it and raises ValueError before the
+                call where it does not (SERVICE_TIER_MODELS).
             **kwargs: Additional parameters
 
         Returns:
@@ -678,6 +736,10 @@ class OpenAIClient:
         if seed is not None:
             params["seed"] = seed
 
+        tier = self._service_tier_for(model_to_use, service_tier)
+        if tier:
+            params["service_tier"] = tier
+
         # Retry logic
         retry_delay = self.INITIAL_RETRY_DELAY
         last_exception = None
@@ -688,6 +750,8 @@ class OpenAIClient:
 
                 text = response.choices[0].message.content or ""
                 finish_reason = response.choices[0].finish_reason
+                reported_tier = response.service_tier
+                print(f"[OpenAI] {model_to_use} served on service_tier '{reported_tier}'")
 
                 return {
                     "text": text,
@@ -696,7 +760,8 @@ class OpenAIClient:
                     "usage": {
                         "input_tokens": response.usage.prompt_tokens,
                         "output_tokens": response.usage.completion_tokens,
-                    }
+                    },
+                    "service_tier": reported_tier,
                 }
 
             except RateLimitError as e:
@@ -725,6 +790,7 @@ class OpenAIClient:
         seed: Optional[int] = None,
         reasoning_effort: Optional[str] = None,
         verbosity: Optional[str] = None,
+        service_tier: Optional[str] = None,
         **kwargs
     ) -> Dict[str, Any]:
         """
@@ -741,6 +807,9 @@ class OpenAIClient:
             reasoning_effort: Reasoning depth for reasoning models
                 (none/minimal/low/medium/high/xhigh). Silently dropped for non-reasoning
                 models; 'none' is omitted where the model rejects it.
+            service_tier: 'auto' (or None) omits it; 'fast' or 'flex' is sent
+                where the model applies it and raises ValueError before the
+                call where it does not (SERVICE_TIER_MODELS).
             **kwargs: Additional parameters
 
         Returns:
@@ -750,7 +819,8 @@ class OpenAIClient:
             self._chat_sync, messages,
             max_tokens=max_tokens, temperature=temperature, model=model,
             top_p=top_p, stop_sequences=stop_sequences, response_format=response_format,
-            seed=seed, reasoning_effort=reasoning_effort, verbosity=verbosity, **kwargs
+            seed=seed, reasoning_effort=reasoning_effort, verbosity=verbosity,
+            service_tier=service_tier, **kwargs
         )
 
     @classmethod
