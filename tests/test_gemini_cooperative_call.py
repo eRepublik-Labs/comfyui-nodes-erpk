@@ -39,6 +39,48 @@ def test_raises_timeout_when_fn_runs_too_long():
     assert elapsed < 1.5, f"Timeout took {elapsed:.2f}s — should be ~0.3s"
 
 
+def test_timeout_raised_by_fn_propagates_at_once():
+    # concurrent.futures.TimeoutError is the builtin TimeoutError, so the
+    # poll loop must tell fn's own TimeoutError apart from a poll tick.
+    def times_out():
+        raise TimeoutError("read timed out")
+
+    start = time.monotonic()
+    with pytest.raises(TimeoutError, match="^read timed out$"):
+        call_with_interrupt(times_out, timeout_s=5, poll_interval_s=0.05)
+    assert time.monotonic() - start < 1.0
+
+
+def test_a_call_that_finishes_just_after_a_poll_tick_returns_its_result(monkeypatch):
+    # The poll tick times out, then the call completes before done() is read.
+    from concurrent.futures import TimeoutError as FutureTimeoutError
+
+    from erpk.gemini.gemini_api import cooperative_call
+
+    class _LateFuture:
+        def __init__(self):
+            self.polls = 0
+
+        def result(self, timeout=None):
+            self.polls += 1
+            if self.polls == 1:
+                raise FutureTimeoutError()
+            return "ok"
+
+        def done(self):
+            return True
+
+        def cancel(self):
+            return False
+
+    class _Executor:
+        def submit(self, fn, *args, **kwargs):
+            return _LateFuture()
+
+    monkeypatch.setattr(cooperative_call, "_executor", _Executor())
+    assert call_with_interrupt(lambda: None, timeout_s=5, poll_interval_s=0.05) == "ok"
+
+
 def test_raises_interrupted_when_flag_flips_mid_call():
     flips = {"n": 0}
 
@@ -140,3 +182,49 @@ def test_retry_treats_status_code_500_as_transient():
     result = call_with_retry(flaky, max_retries=2, initial_delay_s=0.01)
     assert result == "recovered"
     assert attempts["n"] == 2
+
+
+# ---------- retry_timeouts ----------
+# A timed-out image call may already have been generated and billed, so the
+# image nodes turn timeout retries off; text calls keep the default.
+
+
+def test_timeout_is_not_retried_when_retry_timeouts_is_off():
+    attempts = {"n": 0}
+
+    def times_out():
+        attempts["n"] += 1
+        raise TimeoutError("Gemini call exceeded 900.0s without completing")
+
+    with pytest.raises(TimeoutError, match=r"^Gemini call exceeded 900\.0s without completing$"):
+        call_with_retry(times_out, max_retries=2, initial_delay_s=0.01, timeout_s=5,
+                        retry_timeouts=False)
+    assert attempts["n"] == 1
+
+
+def test_other_transient_errors_still_retry_when_retry_timeouts_is_off():
+    attempts = {"n": 0}
+
+    def flaky():
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            raise _FakeServerError("transient")
+        return "ok"
+
+    result = call_with_retry(flaky, max_retries=2, initial_delay_s=0.01, backoff_factor=1.0,
+                             retry_timeouts=False)
+    assert result == "ok"
+    assert attempts["n"] == 3
+
+
+def test_timeout_is_retried_by_default():
+    attempts = {"n": 0}
+
+    def times_out():
+        attempts["n"] += 1
+        raise TimeoutError("slow")
+
+    with pytest.raises(TimeoutError):
+        call_with_retry(times_out, max_retries=2, initial_delay_s=0.01, backoff_factor=1.0,
+                        timeout_s=5)
+    assert attempts["n"] == 3

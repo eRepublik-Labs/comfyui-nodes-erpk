@@ -37,6 +37,13 @@ class TestModelsDict:
         assert "deprecated 2026-10-08" in desc.lower()
         assert f"served by {served_by}" in desc
 
+    def test_argon_is_labelled_deprecated_with_its_carbon_routing_date(self):
+        # Changelog Dec 1 and deprecations page (READ 2026-12-09): 4 Argon is
+        # deprecated 2026-12-01 and from 2026-12-15 Google serves its requests
+        # with 4 Carbon at Carbon rates. It stays offered so saved workflows load.
+        assert GeminiClient.MODELS["gemini-4-argon"] == (
+            "Gemini 4 Argon (Deprecated 2026-12-01; served by 4 Carbon from 2026-12-15)")
+
     def test_offered_text_models_are_exactly_the_current_set(self):
         # Alex's 2026-10-01 ruling: the 2.5 family, 3 Flash Preview and
         # 3.1 Flash-Lite are withdrawn; these six remain. gemini-4-argon went

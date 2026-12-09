@@ -32,6 +32,9 @@ MIN_DURATION_SECONDS = 3
 MAX_DURATION_SECONDS = 15
 DEFAULT_DURATION_SECONDS = 10
 
+# Reference to video takes up to 6 reference images (omni guide, READ 2026-12-09).
+MAX_REFERENCE_IMAGES = 6
+
 # Omni docs: "For videos larger than 4MB (>720p when available), use
 # delivery="uri" in response_format to avoid payload size limits."
 _URI_DELIVERY_RESOLUTIONS = {"1080p", "4k"}
@@ -358,7 +361,7 @@ class GeminiOmniReferenceToVideo(IO.ComfyNode):
                 ),
                 IO.Image.Input(
                     "reference_images",
-                    tooltip="Reference images, sent in batch order. Use Batch Images to combine several.",
+                    tooltip="Reference images, sent in batch order: up to 6. Use Batch Images to combine several.",
                 ),
                 _client_input(),
                 _aspect_ratio_input(),
@@ -384,6 +387,9 @@ class GeminiOmniReferenceToVideo(IO.ComfyNode):
         references = _pil_images(kwargs.get("reference_images"))
         if not references:
             raise ValueError("Connect at least one reference image")
+        if len(references) > MAX_REFERENCE_IMAGES:
+            raise ValueError(f"Gemini Omni takes up to {MAX_REFERENCE_IMAGES} reference images; "
+                             f"got {len(references)}")
         aspect_ratio = kwargs.get("aspect_ratio", "16:9")
         resolution = kwargs.get("resolution", DEFAULT_RESOLUTION)
         duration_seconds = kwargs.get("duration_seconds", DEFAULT_DURATION_SECONDS)

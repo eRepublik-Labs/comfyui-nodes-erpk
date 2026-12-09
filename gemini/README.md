@@ -8,7 +8,7 @@ Complete Google Gemini API integration providing text generation, vision analysi
 
 ## Features
 
-- **Text Generation** - Gemini 4 Neon, 4 Carbon, 4 Hydrogen, 4 Argon, 3.1 Pro Preview, 3.8, 3.7, 3.6 and 3.5 Flash, and 3.5 Flash-Lite
+- **Text Generation** - Gemini 4 Neon, 4 Carbon, 4 Hydrogen, 4 Argon (deprecated), 3.1 Pro Preview, 3.8, 3.7, 3.6 and 3.5 Flash, and 3.5 Flash-Lite
 - **Vision Analysis** - Analyze images with Gemini's multimodal capabilities
 - **Image Generation** - Generate images from text descriptions
 - **Image Editing** - Edit and modify images with natural language prompts (up to 14 reference images)
@@ -88,7 +88,7 @@ General-purpose text generation and completion.
 **Inputs:**
 - `client`: Gemini API client (optional)
 - `prompt`: Text prompt
-- `model`: gemini-4-hydrogen (default), gemini-4-neon, gemini-4-carbon, gemini-4-argon, gemini-3.1-pro-preview, gemini-3.8-flash, gemini-3.7-flash (deprecated, served by 3.8 Flash), gemini-3.6-flash, gemini-3.5-flash (deprecated, served by 3.6 Flash), gemini-3.5-flash-lite
+- `model`: gemini-4-hydrogen (default), gemini-4-neon, gemini-4-carbon, gemini-4-argon (deprecated, served by 4 Carbon starting 2026-12-15), gemini-3.1-pro-preview, gemini-3.8-flash, gemini-3.7-flash (deprecated, served by 3.8 Flash), gemini-3.6-flash, gemini-3.5-flash (deprecated, served by 3.6 Flash), gemini-3.5-flash-lite
 - `temperature`: 0.0-2.0 (creativity level, default: 0.7). Gemini 4 Argon, 4 Carbon, 4 Hydrogen and 4 Neon ignore temperature, top_p and top_k
 - `max_tokens`: 256-65536 (output length, default: 8192). Google recommends at least 32768 for Gemini 4 Argon and 4 Carbon, and 65536 for 4 Hydrogen. Thinking counts toward it; a reply cut off at the limit raises an error
 - `top_p`: 0.0-1.0 (nucleus sampling, default: 0.95, set 0.0 to disable)
@@ -117,7 +117,7 @@ Multi-turn conversation with message history preservation.
 **Inputs:**
 - `client`: Gemini API client (optional)
 - `prompt`: Your message
-- `model`: gemini-4-hydrogen (default), gemini-4-neon, gemini-4-carbon, gemini-4-argon, gemini-3.1-pro-preview, gemini-3.8-flash, gemini-3.7-flash (deprecated, served by 3.8 Flash), gemini-3.6-flash, gemini-3.5-flash (deprecated, served by 3.6 Flash), gemini-3.5-flash-lite
+- `model`: gemini-4-hydrogen (default), gemini-4-neon, gemini-4-carbon, gemini-4-argon (deprecated, served by 4 Carbon starting 2026-12-15), gemini-3.1-pro-preview, gemini-3.8-flash, gemini-3.7-flash (deprecated, served by 3.8 Flash), gemini-3.6-flash, gemini-3.5-flash (deprecated, served by 3.6 Flash), gemini-3.5-flash-lite
 - `chat_session`: Previous chat session (optional, connects from previous chat node)
 - `reset_conversation`: Start new conversation (default: false)
 - `temperature`: 0.0-2.0 (default: 0.7). Gemini 4 Argon, 4 Carbon, 4 Hydrogen and 4 Neon ignore temperature, top_p and top_k
@@ -149,7 +149,7 @@ Analyze images with questions or instructions.
 - `client`: Gemini API client (optional)
 - `image`: ComfyUI image tensor (supports batches)
 - `prompt`: Question or instruction about the image(s)
-- `model`: gemini-4-hydrogen (default), gemini-4-neon, gemini-4-carbon, gemini-4-argon, gemini-3.1-pro-preview, gemini-3.8-flash, gemini-3.7-flash (deprecated, served by 3.8 Flash), gemini-3.6-flash, gemini-3.5-flash (deprecated, served by 3.6 Flash), gemini-3.5-flash-lite
+- `model`: gemini-4-hydrogen (default), gemini-4-neon, gemini-4-carbon, gemini-4-argon (deprecated, served by 4 Carbon starting 2026-12-15), gemini-3.1-pro-preview, gemini-3.8-flash, gemini-3.7-flash (deprecated, served by 3.8 Flash), gemini-3.6-flash, gemini-3.5-flash (deprecated, served by 3.6 Flash), gemini-3.5-flash-lite
 - `max_tokens`: 256-65536 (default: 8192). Google recommends at least 32768 for Gemini 4 Argon and 4 Carbon, and 65536 for 4 Hydrogen. Thinking counts toward it; a reply cut off at the limit raises an error
 - `temperature`: 0.0-2.0 (default: 0.4, lower for more factual). Gemini 4 Argon, 4 Carbon, 4 Hydrogen and 4 Neon ignore temperature, top_p and top_k
 - `top_p`: 0.0-1.0 (nucleus sampling, default: 0.95, set 0.0 to disable)
@@ -179,24 +179,28 @@ Generate images from text descriptions using Gemini's image generation models.
 **Inputs:**
 - `prompt`: Text description of the image to generate
 - `client`: Optional Gemini API client (from Gemini API Config node)
-- `model`: gemini-nano-banana-2.1 (default, recommended), gemini-3.1-flash-image (deprecated in favour of Nano Banana 2.1, keeps the only 0.5K tier), gemini-3.1-flash-lite-image (Nano Banana 2 Lite, 1K only), or gemini-3-pro-image (professional)
+- `model`: gemini-nano-banana-3 (default, recommended; 1K-8K, transparent background), gemini-nano-banana-2.1, gemini-3.1-flash-image (deprecated in favour of Nano Banana 2.1, keeps the only 0.5K tier), gemini-3.1-flash-lite-image (Nano Banana 2 Lite, 1K only), or gemini-3-pro-image (professional)
 - `temperature`: 0.0-2.0 (default: 1.0, higher for more creativity). The image models report a maximum of 1.0; higher values are accepted without error but have no documented effect
-- `aspect_ratio`: Image dimensions - 14 ratios for Nano Banana 2.1 and 3.1 Flash (including 1:4, 4:1, 1:8, 8:1). 3.1 Flash Lite and 3 Pro have no 1:4, 4:1, 1:8 or 8:1 and use the closest supported ratio instead
-- `image_size`: Resolution - "default", "0.5K", "1K", "2K", "4K". 3.1 Flash takes 0.5K-4K, Nano Banana 2.1 and 3 Pro 1K-4K, 3.1 Flash Lite 1K only; an unsupported size uses the model's smallest size
+- `aspect_ratio`: Image dimensions - 14 ratios for Nano Banana 3, Nano Banana 2.1 and 3.1 Flash (including 1:4, 4:1, 1:8, 8:1). 3.1 Flash Lite and 3 Pro have no 1:4, 4:1, 1:8 or 8:1 and use the closest supported ratio instead
+- `image_size`: Resolution - "default", "0.5K", "1K", "2K", "4K", "8K". Nano Banana 3 takes 1K-8K, 3.1 Flash 0.5K-4K, Nano Banana 2.1 and 3 Pro 1K-4K, 3.1 Flash Lite 1K only. A size above the model's largest uses its largest (8K on Nano Banana 2.1 sends 4K); 0.5K on a model without it uses its smallest. One 8K image bills about $0.34
 - `response_modalities`: "IMAGE" (image only) or "TEXT+IMAGE" (image + text description)
-- `enable_google_search`: Enable Google Search grounding (Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)
+- `enable_google_search`: Enable Google Search grounding (Nano Banana 3, Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)
+- `background`: "default" sends nothing. "transparent" asks Nano Banana 3 for a PNG with an alpha channel, and the `mask` output holds 1 - alpha. Any other model raises before the request: `background 'transparent' is not supported by gemini-nano-banana-2.1; models that accept it: gemini-nano-banana-3`
+- `thinking`: "default" sends none, so the model thinks at its own level. Nano Banana 3 takes "minimal", "medium" and "high"; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take "high"; 3 Pro has no measured level, so it takes none. Any other choice raises before the request and names the models that accept the level
 
 **Outputs:**
 - `image`: Generated image (ComfyUI IMAGE tensor)
 - `description`: Text description (only when response_modalities is TEXT+IMAGE)
+- `mask`: 1 - alpha of the image, as LoadImage builds it; all zeros, at the image's height and width, for an opaque image
 
 **Features:**
 - Credentials resolved from ComfyUI Settings or config.ini
 - Direct image output compatible with all ComfyUI image nodes
-- Three image models: 3.1 Flash (best balance), 3.1 Flash Lite (fastest, cheapest), 3 Pro (professional quality)
+- Five image models: Nano Banana 3 (default; 8K, transparent background), Nano Banana 2.1, 3.1 Flash, 3.1 Flash Lite (fastest, cheapest), 3 Pro (professional quality)
+- Each Nano Banana 3 call gets at least a 15-minute timeout, and an image call that times out is not sent again, because Google may already have billed it. One 8K call took 23 s (measured 2026-12-09)
 - Configurable creativity with temperature
 - Full aspect ratio support (up to 14 options)
-- Resolution control from 0.5K to 4K
+- Resolution control from 0.5K to 8K
 - Google Search grounding for factually accurate images
 
 **Example Prompts:**
@@ -215,17 +219,20 @@ Edit and modify existing images using text prompts with Gemini's image generatio
 - `image`: Input image(s) to edit (up to 14 reference images). Use ComfyUI's **Batch Images** node to combine multiple images.
 - `prompt`: Text description of how to modify the image(s)
 - `client`: Optional Gemini API client (from Gemini API Config node)
-- `model`: gemini-nano-banana-2.1 (default, recommended), gemini-3.1-flash-image (deprecated in favour of Nano Banana 2.1, keeps the only 0.5K tier), gemini-3.1-flash-lite-image (Nano Banana 2 Lite, 1K only), or gemini-3-pro-image (professional)
+- `model`: gemini-nano-banana-3 (default, recommended; 1K-8K, transparent background), gemini-nano-banana-2.1, gemini-3.1-flash-image (deprecated in favour of Nano Banana 2.1, keeps the only 0.5K tier), gemini-3.1-flash-lite-image (Nano Banana 2 Lite, 1K only), or gemini-3-pro-image (professional)
 - `temperature`: 0.0-2.0 (default: 1.0, higher for more creativity). The image models report a maximum of 1.0; higher values are accepted without error but have no documented effect
-- `aspect_ratio`: Image dimensions - 14 ratios for Nano Banana 2.1 and 3.1 Flash (including 1:4, 4:1, 1:8, 8:1). 3.1 Flash Lite and 3 Pro have no 1:4, 4:1, 1:8 or 8:1 and use the closest supported ratio instead
-- `image_size`: Resolution - "default", "0.5K", "1K", "2K", "4K". 3.1 Flash takes 0.5K-4K, Nano Banana 2.1 and 3 Pro 1K-4K, 3.1 Flash Lite 1K only; an unsupported size uses the model's smallest size
+- `aspect_ratio`: Image dimensions - 14 ratios for Nano Banana 3, Nano Banana 2.1 and 3.1 Flash (including 1:4, 4:1, 1:8, 8:1). 3.1 Flash Lite and 3 Pro have no 1:4, 4:1, 1:8 or 8:1 and use the closest supported ratio instead
+- `image_size`: Resolution - "default", "0.5K", "1K", "2K", "4K", "8K". Nano Banana 3 takes 1K-8K, 3.1 Flash 0.5K-4K, Nano Banana 2.1 and 3 Pro 1K-4K, 3.1 Flash Lite 1K only. A size above the model's largest uses its largest (8K on Nano Banana 2.1 sends 4K); 0.5K on a model without it uses its smallest. One 8K image bills about $0.34
 - `response_modalities`: "IMAGE" (image only) or "TEXT+IMAGE" (image + text description)
-- `enable_google_search`: Enable Google Search grounding (Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)
+- `enable_google_search`: Enable Google Search grounding (Nano Banana 3, Nano Banana 2.1, 3.1 Flash and 3 Pro; ignored on 3.1 Flash Lite, which does not support it)
+- `background`: "default" sends nothing. "transparent" asks Nano Banana 3 for a PNG with an alpha channel, and the `mask` output holds 1 - alpha. Any other model raises before the request: `background 'transparent' is not supported by gemini-nano-banana-2.1; models that accept it: gemini-nano-banana-3`
+- `thinking`: "default" sends none, so the model thinks at its own level. Nano Banana 3 takes "minimal", "medium" and "high"; Nano Banana 2.1, 3.1 Flash and 3.1 Flash Lite take "high"; 3 Pro has no measured level, so it takes none. Any other choice raises before the request and names the models that accept the level
 - `additional_images`: Optional additional reference images (combined with primary image input, up to 14 total)
 
 **Outputs:**
 - `image`: Edited image (ComfyUI IMAGE tensor)
 - `description`: Text description (only when response_modalities is TEXT+IMAGE)
+- `mask`: 1 - alpha of the image, as LoadImage builds it; all zeros, at the image's height and width, for an opaque image
 
 **Features:**
 - Credentials resolved from ComfyUI Settings or config.ini
@@ -233,7 +240,7 @@ Edit and modify existing images using text prompts with Gemini's image generatio
 - Image-to-image editing with natural language instructions
 - Compatible with all ComfyUI image nodes
 - Full aspect ratio support (up to 14 options)
-- Resolution control from 0.5K to 4K
+- Resolution control from 0.5K to 8K
 - Google Search grounding for factual accuracy in edits
 
 **Example Use Cases:**
@@ -334,7 +341,7 @@ images (`reference_to_video` task).
 
 **Inputs:**
 - `prompt`: What the video should show. Cite references as `<IMAGE_REF_0>`, `<IMAGE_REF_1>`, ... in batch order
-- `reference_images`: One or more reference images (use Batch Images to combine several)
+- `reference_images`: One to 6 reference images (use Batch Images to combine several). A batch of more than 6 raises before the request
 - `client`, `aspect_ratio`, `resolution`, `output_directory`, `seed`, `duration_seconds`: as on Gemini Omni Video Generation
 
 **Outputs:**
@@ -357,7 +364,7 @@ but `gemini-omni-1.2-flash` rejects it.
 | **gemini-4-neon** | Software engineering, knowledge work and science | 1M tokens | $3/$15 per 1M. Thinking low/medium/high/xhigh, default high (the node raises `minimal` to `low`). Ignores temperature, top_p and top_k |
 | **gemini-4-carbon** | Strongest reasoning | 1M tokens | $2/$10 per 1M through 2026-11-30, then $4/$20. Thinking low/medium/high (the node raises `minimal` to `low`). Ignores temperature, top_p and top_k. Each call gets at least a 15-minute timeout, as Google advises; set `max_tokens` to 32768 or more |
 | **gemini-4-hydrogen** | Fast coding and agentic work | 1M tokens | **Default**. $1.50/$7.50 per 1M, twice 3.8 Flash until 3.8 Flash's price rises on 2027-01-01. Thinking low/medium/high/xhigh, default high (the node raises `minimal` to `low`); takes `xhigh`, as does 4 Neon. Ignores temperature, top_p and top_k. Google advises `max_tokens` of 65536 |
-| **gemini-4-argon** | Flagship reasoning | 1M tokens | $2/$10 per 1M through 2026-11-30, then $4/$20. Thinking low/medium/high (`minimal` is clamped to `low`). Ignores temperature, top_p and top_k. Each call gets at least a 15-minute timeout, as Google advises; set `max_tokens` to 32768 or more for hard prompts |
+| **gemini-4-argon** | Flagship reasoning | 1M tokens | Deprecated 2026-12-01: starting 2026-12-15 Google serves these requests with 4 Carbon at Carbon rates. Kept so saved workflows still load. $2/$10 per 1M through 2026-11-30, then $4/$20. Thinking low/medium/high (`minimal` is clamped to `low`). Ignores temperature, top_p and top_k. Each call gets at least a 15-minute timeout, as Google advises; set `max_tokens` to 32768 or more for hard prompts |
 | **gemini-3.1-pro-preview** | Most advanced reasoning | 1M tokens | `minimal` thinking is clamped to `low` |
 | **gemini-3.8-flash** | Previous-generation Flash | 1M tokens | Same price as 3.6/3.7; the node raises `minimal` thinking to `low` |
 | **gemini-3.7-flash** | Previous Flash generation | 1M tokens | Deprecated 2026-10-08: Google serves these requests with 3.8 Flash; `minimal` thinking is clamped to `low` |
@@ -368,12 +375,13 @@ but `gemini-omni-1.2-flash` rejects it.
 
 | Model | Best For | Notes |
 |-------|----------|-------|
-| **gemini-nano-banana-2.1** | Latest flagship image model | **Default**, Nano Banana 2.1, 1K-4K, all 14 aspect ratios, Search grounding; about half the 3.1 Flash Image price at every size |
+| **gemini-nano-banana-3** | Latest flagship image model | **Default**, Nano Banana 3, 1K-8K, all 14 aspect ratios, Search grounding, transparent background, minimal/medium/high thinking. Same price as Nano Banana 2.1 up to 4K; 8K bills 11,340 image tokens (about $0.34) |
+| **gemini-nano-banana-2.1** | Previous flagship image model | Nano Banana 2.1, 1K-4K, all 14 aspect ratios, Search grounding; about half the 3.1 Flash Image price at every size |
 | **gemini-3.1-flash-image** | Previous flagship | Nano Banana 2, deprecated 2026-10-06 in favour of Nano Banana 2.1 (no shutdown date); the only model with a 0.5K tier |
 | **gemini-3-pro-image** | Professional quality | Nano Banana Pro, best for character consistency (up to 14 reference images) |
 | **gemini-3.1-flash-lite-image** | Fast, low-cost generation | Nano Banana 2 Lite, 1K only, no Google Search grounding |
 
-**Note:** Image generation models output images instead of text. `gemini-3.1-flash-image` outputs 0.5K to 4K, `gemini-nano-banana-2.1` and `gemini-3-pro-image` 1K to 4K, and `gemini-3.1-flash-lite-image` 1K only (other requests are clamped).
+**Note:** Image generation models output images instead of text. `gemini-nano-banana-3` outputs 1K to 8K, `gemini-3.1-flash-image` 0.5K to 4K, `gemini-nano-banana-2.1` and `gemini-3-pro-image` 1K to 4K, and `gemini-3.1-flash-lite-image` 1K only. A larger request gets the model's largest size and a smaller one its smallest.
 
 ## Example Workflows
 

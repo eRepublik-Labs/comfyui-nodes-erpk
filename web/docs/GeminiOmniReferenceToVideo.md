@@ -10,7 +10,7 @@ Generates 3-15 second video with sound at 24 FPS, 360p to 4k, that features the 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | prompt | String | "" | What the video should show. Cite references in batch order as `<IMAGE_REF_0>`, `<IMAGE_REF_1>`, ... |
-| reference_images | Image | - | Reference images, sent in batch order. Use Batch Images to combine several |
+| reference_images | Image | - | Up to 6 reference images, sent in batch order. Use Batch Images to combine several. A batch of more than 6 raises before the request, for example `Gemini Omni takes up to 6 reference images; got 7` |
 | client | GEMINI_API_CLIENT | - | Gemini API client. Optional when the key is in ComfyUI Settings |
 | aspect_ratio | Combo | 16:9 | Video aspect ratio: 16:9 or 9:16 (optional) |
 | resolution | Combo | 720p | Output resolution: 360p, 720p, 1080p or 4k. 1080p and 4k are upscaled by Google and need a stored interaction, so the node downloads, then deletes, the file (optional) |

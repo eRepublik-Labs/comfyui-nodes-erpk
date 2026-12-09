@@ -113,3 +113,38 @@ def test_execute_is_async(node_cls):
 def test_registered(node_cls):
     from erpk.gemini import NODES
     assert node_cls in NODES
+
+
+# --- Reference count (omni guide: "up to 6" reference images, READ 2026-12-09) --
+
+
+def _run_reference(monkeypatch, count):
+    torch = pytest.importorskip("torch")
+    import asyncio
+
+    from erpk.gemini import omni_nodes
+
+    sent = []
+
+    async def record(client, contents, request, output_directory):
+        sent.append(contents)
+        return "clip.mp4"
+
+    monkeypatch.setattr(omni_nodes, "_resolve_client", lambda client: object())
+    monkeypatch.setattr(omni_nodes, "_generate_and_save", record)
+    asyncio.run(GeminiOmniReferenceToVideo.execute(
+        prompt="a dog runs", reference_images=torch.zeros(count, 4, 4, 3)))
+    return sent
+
+
+def test_seven_references_are_refused_before_the_request(monkeypatch):
+    sent = []
+    with pytest.raises(ValueError) as exc:
+        sent = _run_reference(monkeypatch, 7)
+    assert str(exc.value) == "Gemini Omni takes up to 6 reference images; got 7"
+    assert sent == []
+
+
+def test_six_references_are_sent(monkeypatch):
+    (contents,) = _run_reference(monkeypatch, 6)
+    assert [part["type"] for part in contents] == ["image"] * 6 + ["text"]

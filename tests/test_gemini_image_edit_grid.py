@@ -30,7 +30,7 @@ def frontend_widget_order(schema):
 def test_grid_widgets_follow_every_saved_widget():
     assert frontend_widget_order(GeminiImageEdit.define_schema()) == [
         "prompt", "seed", "model", "temperature", "aspect_ratio", "image_size",
-        "response_modalities", "enable_google_search", "grid_images",
+        "response_modalities", "enable_google_search", "grid_images", "background", "thinking",
     ]
 
 

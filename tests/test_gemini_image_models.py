@@ -17,7 +17,9 @@ class TestImageModelsConstant:
         # gemini-2.5-flash-image shuts down 2026-10-02 (ai.google.dev deprecations).
         # gemini-nano-banana-2.1 went GA 2026-10-06 (changelog); 3.1 Flash Image
         # is deprecated in its favour but has no shutdown date, so it stays.
+        # gemini-nano-banana-3 went GA 2026-12-08 (changelog).
         assert set(GeminiClient.IMAGE_MODELS) == {
+            "gemini-nano-banana-3",
             "gemini-nano-banana-2.1",
             "gemini-3.1-flash-image",
             "gemini-3.1-flash-lite-image",
@@ -30,9 +32,9 @@ class TestImageModelsConstant:
             assert dead not in GeminiClient.IMAGE_MODELS, f"{dead} is past shutdown; remove it"
 
     def test_image_models_order(self):
-        """The recommended default comes first: Nano Banana 2.1 (Alex's 2026-10-14
-        ruling; Google: "Migrate to gemini-nano-banana-2.1")."""
-        assert GeminiClient.IMAGE_MODELS[0] == "gemini-nano-banana-2.1"
+        """The recommended default comes first: Nano Banana 3 (Alex's 2026-12-09
+        ruling; GA 2026-12-08)."""
+        assert GeminiClient.IMAGE_MODELS[0] == "gemini-nano-banana-3"
 
     def test_image_gen_uses_client_image_models(self):
         schema = GeminiImageGeneration.define_schema()
@@ -51,12 +53,12 @@ class TestImageModelDefaults:
     def test_generate_image_default(self):
         schema = GeminiImageGeneration.define_schema()
         model_input = [i for i in schema.inputs if i.id == "model"][0]
-        assert model_input.default == "gemini-nano-banana-2.1"
+        assert model_input.default == "gemini-nano-banana-3"
 
     def test_edit_image_default(self):
         schema = GeminiImageEdit.define_schema()
         model_input = [i for i in schema.inputs if i.id == "model"][0]
-        assert model_input.default == "gemini-nano-banana-2.1"
+        assert model_input.default == "gemini-nano-banana-3"
 
 
 class TestImageSchemaOptions:
@@ -66,7 +68,7 @@ class TestImageSchemaOptions:
         "default", "1:1", "1:4", "1:8", "2:3", "3:2", "3:4",
         "4:1", "4:3", "4:5", "5:4", "8:1", "9:16", "16:9", "21:9",
     ]
-    EXPECTED_IMAGE_SIZES = ["default", "0.5K", "1K", "2K", "4K"]
+    EXPECTED_IMAGE_SIZES = ["default", "0.5K", "1K", "2K", "4K", "8K"]
 
     def test_generate_image_aspect_ratios(self):
         schema = GeminiImageGeneration.define_schema()

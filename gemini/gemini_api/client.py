@@ -72,7 +72,7 @@ class GeminiClient:
         "gemini-4-neon": "Gemini 4 Neon (Frontier model for software engineering, knowledge work and science; low/medium/high/xhigh thinking; ignores temperature/top_p/top_k)",
         "gemini-4-carbon": "Gemini 4 Carbon (Strongest reasoning; low/medium/high thinking; ignores temperature/top_p/top_k)",
         "gemini-4-hydrogen": "Gemini 4 Hydrogen (Fast coding and agentic model; low/medium/high/xhigh thinking; ignores temperature/top_p/top_k)",
-        "gemini-4-argon": "Gemini 4 Argon (Flagship reasoning; low/medium/high thinking; ignores temperature/top_p/top_k)",
+        "gemini-4-argon": "Gemini 4 Argon (Deprecated 2026-12-01; served by 4 Carbon from 2026-12-15)",
         "gemini-3.1-pro-preview": "Gemini 3.1 Pro Preview (Most advanced reasoning)",
         "gemini-3.8-flash": "Gemini 3.8 Flash (Previous-generation Flash; no minimal thinking)",
         "gemini-3.7-flash": "Gemini 3.7 Flash (Deprecated 2026-10-08; served by 3.8 Flash)",
@@ -83,6 +83,7 @@ class GeminiClient:
 
     # Image generation models
     IMAGE_MODELS = [
+        "gemini-nano-banana-3",
         "gemini-nano-banana-2.1",
         "gemini-3.1-flash-image",
         "gemini-3.1-flash-lite-image",
@@ -91,7 +92,7 @@ class GeminiClient:
 
     # Default configuration
     DEFAULT_MODEL = "gemini-4-hydrogen"
-    DEFAULT_IMAGE_MODEL = "gemini-nano-banana-2.1"
+    DEFAULT_IMAGE_MODEL = "gemini-nano-banana-3"
     DEFAULT_MAX_TOKENS = 8192
     DEFAULT_TEMPERATURE = 0.7
 
