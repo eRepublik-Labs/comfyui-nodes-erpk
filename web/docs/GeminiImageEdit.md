@@ -56,7 +56,7 @@ Grid errors name what is at fault:
 - Nano Banana 3 calls get at least a 15-minute timeout, and an image call that times out is not sent again, because Google may already have billed it
 - A workflow saved before background and thinking existed loads with both set to default and its grid files intact
 - Gemini 3 Pro supports up to 14 reference images (up to 6 objects, up to 5 humans for character consistency)
-- Nano Banana 2.1 supports up to 14 reference images (up to 10 objects, up to 4 characters)
+- Nano Banana 3 (the default) and Nano Banana 2.1 support up to 14 reference images (up to 10 objects, up to 4 characters)
 - Images are sent in order: the first primary image (the `image` socket's first frame, or grid cell 1), then image_refs, then the remaining primary images, then additional_images. The first primary image is "the first image" in positional prompts
 - A Regional Prompt Builder numbers its refs from image 2, after one base image. That stays true with any number of grid files or batch frames, because the refs always follow the first primary image
 - API key resolved from ComfyUI Settings or config.ini — connect a `client` from Gemini API Config only when you need shared safety/system-instruction state across nodes
