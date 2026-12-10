@@ -282,6 +282,18 @@ class TestSeedance20TextToVideoNodeSchema:
         assert (inputs["reference_audio"].io_type, inputs["reference_audio"].optional) == ("AUDIO", True)
         assert "reference_audios" in inputs
 
+    def test_audio_reference_without_image_or_video_is_refused_before_upload(self):
+        # WaveSpeed fails such a job with "audio-only input is not supported"
+        # (live run 2026-12-10), after the audio was uploaded and the job queued.
+        import asyncio
+        from erpk.key_store import ApiKey
+        cls = _import_node("seedance_2_0_text_to_video", "Seedance20TextToVideoNode")
+        with pytest.raises(ValueError) as err:
+            asyncio.run(cls.execute(prompt="a drum solo", reference_audios="https://example.com/a.mp3",
+                                    client={"api_key": ApiKey("not-a-real-key")}))
+        assert str(err.value) == ("Seedance 2.0 needs a reference image or reference video alongside "
+                                  "reference audio; it does not accept audio on its own")
+
     def test_fingerprint_nan_on_random_seed(self):
         import math
         cls = _import_node("seedance_2_0_text_to_video", "Seedance20TextToVideoNode")

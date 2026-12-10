@@ -29,6 +29,7 @@ with the ERPK Preview Anything node.
 
 ## Notes
 
+- Reference audio, from `reference_audio` or `reference_audios`, needs at least one reference image or reference video beside it. Seedance 2.0 refuses audio on its own, so the node stops before uploading anything.
 - **API Docs:** [Bytedance Seedance 2.0 Text-to-Video](https://wavespeed.ai/docs/docs-api/bytedance/seedance-2.0-text-to-video)
 - Prompt is required and cannot be empty.
 - Video jobs are long-running. The node polls every 10 seconds and times out after 15 minutes.

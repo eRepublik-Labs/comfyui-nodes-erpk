@@ -62,7 +62,7 @@ class Seedance20TextToVideoNode(IO.ComfyNode):
                 IO.String.Input("reference_videos", optional=True, default="",
                                 tooltip="Reference video URL(s) for motion/style guidance. Single URL or list. Up to 4 videos; total duration should not exceed 15s."),
                 IO.String.Input("reference_audios", optional=True, default="",
-                                tooltip="Reference audio URL(s) for audio style guidance. Single URL or list. Up to 4 audios; total duration should not exceed 15s."),
+                                tooltip="Reference audio URL(s) for audio style guidance. Single URL or list. Up to 4 audios; total duration should not exceed 15s. Needs a reference image or video too: Seedance 2.0 refuses audio on its own."),
                 IO.Image.Input("reference_images_tensor", optional=True,
                                tooltip="Reference images as a ComfyUI IMAGE batch (B,H,W,C). Each batch slice becomes one reference, capped at 4. Takes precedence over `reference_images` URLs when connected. Sent as base64 data URIs."),
                 IO.Custom("WAVESPEED_AI_API_CLIENT").Input("client", optional=True,
@@ -84,7 +84,7 @@ class Seedance20TextToVideoNode(IO.ComfyNode):
                 IO.Boolean.Input("generate_audio", optional=True, default=True,
                                  tooltip="Generate native audio synchronized with the output video"),
                 IO.Audio.Input("reference_audio", optional=True,
-                               tooltip="A reference audio track, for example from Load Audio. Encoded to MP3, uploaded to WaveSpeed and placed before the `reference_audios` URLs, up to 4 in all; total duration should not exceed 15s."),
+                               tooltip="A reference audio track, for example from Load Audio. Encoded to MP3, uploaded to WaveSpeed and placed before the `reference_audios` URLs, up to 4 in all; total duration should not exceed 15s. Needs a reference image or video too: Seedance 2.0 refuses audio on its own."),
             ],
             outputs=[
                 IO.String.Output("video_url"),
@@ -119,7 +119,11 @@ class Seedance20TextToVideoNode(IO.ComfyNode):
         else:
             reference_images_value = cls._normalize_url_list(reference_images)
 
+        reference_videos_value = cls._normalize_url_list(reference_videos)
         audios_value = cls._normalize_url_list(reference_audios) or []
+        if (audios_value or reference_audio is not None) and not (reference_images_value or reference_videos_value):
+            raise ValueError("Seedance 2.0 needs a reference image or reference video alongside "
+                             "reference audio; it does not accept audio on its own")
         if reference_audio is not None:
             from .wavespeed_api.media import audio_to_bytes, media_url
             audios_value = [await media_url(client, reference_audio, audio_to_bytes)] + audios_value
@@ -133,7 +137,7 @@ class Seedance20TextToVideoNode(IO.ComfyNode):
             aspect_ratio=aspect_ratio,
             resolution=resolution,
             reference_images=reference_images_value,
-            reference_videos=cls._normalize_url_list(reference_videos),
+            reference_videos=reference_videos_value,
             reference_audios=audios_value,
             enable_web_search=enable_web_search,
             generate_audio=generate_audio,
