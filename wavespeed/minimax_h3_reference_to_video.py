@@ -74,15 +74,6 @@ class MinimaxH3ReferenceToVideoNode(IO.ComfyNode):
         )
 
 
-    @staticmethod
-    async def _media_url(client, media, to_bytes):
-        """Upload a connected VIDEO or AUDIO and return its URL."""
-        from .wavespeed_api.client import WaveSpeedClient
-
-        filename, content_type, data = to_bytes(media)
-        uploader = WaveSpeedClient(client["api_key"])
-        return await uploader.upload_media(filename, content_type, data)
-
     @classmethod
     def fingerprint_inputs(cls, **kwargs):
         seed = kwargs.get("seed", -1)
@@ -111,14 +102,14 @@ class MinimaxH3ReferenceToVideoNode(IO.ComfyNode):
 
         videos_value = cls._normalize_url_list(reference_videos_url, cls.MAX_VIDEOS) or []
         if reference_video is not None:
-            from .wavespeed_api.media import video_to_bytes
-            videos_value = [await cls._media_url(client, reference_video, video_to_bytes)] + videos_value
+            from .wavespeed_api.media import media_url, video_to_bytes
+            videos_value = [await media_url(client, reference_video, video_to_bytes)] + videos_value
         videos_value = videos_value[:cls.MAX_VIDEOS] or None
 
         audios_value = cls._normalize_url_list(reference_audios_url, cls.MAX_AUDIOS) or []
         if reference_audio is not None:
-            from .wavespeed_api.media import audio_to_bytes
-            audios_value = [await cls._media_url(client, reference_audio, audio_to_bytes)] + audios_value
+            from .wavespeed_api.media import audio_to_bytes, media_url
+            audios_value = [await media_url(client, reference_audio, audio_to_bytes)] + audios_value
         audios_value = audios_value[:cls.MAX_AUDIOS] or None
 
         if not images_value and not videos_value:

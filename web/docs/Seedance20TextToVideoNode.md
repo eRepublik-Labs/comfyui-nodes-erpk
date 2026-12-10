@@ -18,6 +18,8 @@ with the ERPK Preview Anything node.
 | aspect_ratio | Combo | 16:9 | Video aspect ratio: 16:9, 9:16, or 1:1 |
 | resolution | Combo | 720p | Video resolution: 480p, 720p, or 1080p |
 | seed | Int | -1 | Random seed for reproducibility; -1 for random |
+| reference_audios | String | "" | Reference audio URL(s). Up to 4, total up to 15s (optional) |
+| reference_audio | AUDIO | (none) | A reference audio track, for example from Load Audio. Encoded to MP3, uploaded and placed before the reference_audios URLs, up to 4 in all (optional) |
 
 ## Output
 
@@ -27,6 +29,7 @@ with the ERPK Preview Anything node.
 
 ## Notes
 
+- Reference audio, from `reference_audio` or `reference_audios`, needs at least one reference image or reference video beside it. Seedance 2.0 refuses audio on its own, so the node stops before uploading anything.
 - **API Docs:** [Bytedance Seedance 2.0 Text-to-Video](https://wavespeed.ai/docs/docs-api/bytedance/seedance-2.0-text-to-video)
 - Prompt is required and cannot be empty.
 - Video jobs are long-running. The node polls every 10 seconds and times out after 15 minutes.

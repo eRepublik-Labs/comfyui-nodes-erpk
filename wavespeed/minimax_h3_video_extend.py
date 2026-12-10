@@ -52,15 +52,6 @@ class MinimaxH3VideoExtendNode(IO.ComfyNode):
         )
 
 
-    @staticmethod
-    async def _media_url(client, media, to_bytes):
-        """Upload a connected VIDEO or AUDIO and return its URL."""
-        from .wavespeed_api.client import WaveSpeedClient
-
-        filename, content_type, data = to_bytes(media)
-        uploader = WaveSpeedClient(client["api_key"])
-        return await uploader.upload_media(filename, content_type, data)
-
     @classmethod
     def fingerprint_inputs(cls, **kwargs):
         seed = kwargs.get("seed", -1)
@@ -81,8 +72,8 @@ class MinimaxH3VideoExtendNode(IO.ComfyNode):
             raise ValueError("Prompt is required")
 
         if video is not None:
-            from .wavespeed_api.media import video_to_bytes
-            video_value = await cls._media_url(client, video, video_to_bytes)
+            from .wavespeed_api.media import media_url, video_to_bytes
+            video_value = await media_url(client, video, video_to_bytes)
         else:
             video_value = video_url
         if not video_value:
