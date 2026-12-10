@@ -18,6 +18,8 @@ with the ERPK Preview Anything node.
 | aspect_ratio | Combo | 16:9 | Video aspect ratio: 16:9, 9:16, or 1:1 |
 | resolution | Combo | 720p | Video resolution: 480p, 720p, or 1080p |
 | seed | Int | -1 | Random seed for reproducibility; -1 for random |
+| reference_audios | String | "" | Reference audio URL(s). Up to 4, total up to 15s (optional) |
+| reference_audio | AUDIO | (none) | A reference audio track, for example from Load Audio. Encoded to MP3, uploaded and placed before the reference_audios URLs, up to 4 in all (optional) |
 
 ## Output
 

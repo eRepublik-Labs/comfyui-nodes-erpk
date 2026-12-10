@@ -114,3 +114,20 @@ def audio_to_bytes(audio):
         container.close()
 
     return "audio.mp3", "audio/mpeg", buffer.getvalue()
+
+
+async def media_url(client, media, to_bytes):
+    """Upload a connected VIDEO or AUDIO and return the URL it can be read from.
+
+    Args:
+        client: the WAVESPEED_AI_API_CLIENT dict a node receives
+        media: the ComfyUI VIDEO or AUDIO input
+        to_bytes: video_to_bytes or audio_to_bytes
+
+    Returns:
+        str: URL of the uploaded file
+    """
+    from .client import WaveSpeedClient
+
+    filename, content_type, data = to_bytes(media)
+    return await WaveSpeedClient(client["api_key"]).upload_media(filename, content_type, data)

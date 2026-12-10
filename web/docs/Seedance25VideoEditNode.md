@@ -19,6 +19,7 @@ Rewrites an existing video clip from a text prompt using Bytedance Seedance 2.5.
 | resolution | Combo | 720p | 480p, 720p, 1080p, 4k (optional) |
 | generate_audio | Boolean | true | Generate audio synchronized with the edited video (optional) |
 | seed | Int | -1 | Cache control only, never sent to the API (optional) |
+| reference_audio | AUDIO | (none) | A reference audio track, for example from Load Audio. Encoded to MP3, uploaded and placed before the reference_audios URLs, up to 4 in all (optional) |
 
 ## Output
 

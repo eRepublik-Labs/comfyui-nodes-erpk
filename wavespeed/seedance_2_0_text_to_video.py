@@ -83,6 +83,8 @@ class Seedance20TextToVideoNode(IO.ComfyNode):
                                  tooltip="Enable web search for real-time information during generation"),
                 IO.Boolean.Input("generate_audio", optional=True, default=True,
                                  tooltip="Generate native audio synchronized with the output video"),
+                IO.Audio.Input("reference_audio", optional=True,
+                               tooltip="A reference audio track, for example from Load Audio. Encoded to MP3, uploaded to WaveSpeed and placed before the `reference_audios` URLs, up to 4 in all; total duration should not exceed 15s."),
             ],
             outputs=[
                 IO.String.Output("video_url"),
@@ -100,7 +102,7 @@ class Seedance20TextToVideoNode(IO.ComfyNode):
                 reference_images="", reference_videos="", reference_audios="",
                 reference_images_tensor=None,
                 client=None, duration=5, aspect_ratio="16:9", resolution="720p", seed=-1,
-                enable_web_search=False, generate_audio=True,
+                enable_web_search=False, generate_audio=True, reference_audio=None,
                 **kwargs):
         from .wavespeed_api.client import WaveSpeedClient
         from .wavespeed_api.utils import images_to_data_uris
@@ -117,6 +119,12 @@ class Seedance20TextToVideoNode(IO.ComfyNode):
         else:
             reference_images_value = cls._normalize_url_list(reference_images)
 
+        audios_value = cls._normalize_url_list(reference_audios) or []
+        if reference_audio is not None:
+            from .wavespeed_api.media import audio_to_bytes, media_url
+            audios_value = [await media_url(client, reference_audio, audio_to_bytes)] + audios_value
+        audios_value = audios_value[:4] or None
+
         request_cls = cls._request_class_for(model)
 
         request = request_cls(
@@ -126,7 +134,7 @@ class Seedance20TextToVideoNode(IO.ComfyNode):
             resolution=resolution,
             reference_images=reference_images_value,
             reference_videos=cls._normalize_url_list(reference_videos),
-            reference_audios=cls._normalize_url_list(reference_audios),
+            reference_audios=audios_value,
             enable_web_search=enable_web_search,
             generate_audio=generate_audio,
             seed=seed,

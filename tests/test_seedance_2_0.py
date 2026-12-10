@@ -274,6 +274,14 @@ class TestSeedance20TextToVideoNodeSchema:
         assert outputs[0].io_type == "STRING"
         assert outputs[0].id == "video_url"
 
+    def test_reference_audio_arrives_on_an_optional_audio_socket(self):
+        # A Load Audio node wires straight in and the node uploads it with its
+        # own client; the URL field stays for audio already hosted somewhere.
+        cls = _import_node("seedance_2_0_text_to_video", "Seedance20TextToVideoNode")
+        inputs = {i.id: i for i in cls.define_schema().inputs}
+        assert (inputs["reference_audio"].io_type, inputs["reference_audio"].optional) == ("AUDIO", True)
+        assert "reference_audios" in inputs
+
     def test_fingerprint_nan_on_random_seed(self):
         import math
         cls = _import_node("seedance_2_0_text_to_video", "Seedance20TextToVideoNode")

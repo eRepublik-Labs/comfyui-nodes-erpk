@@ -176,6 +176,15 @@ def test_video_nodes_take_a_video_url_string():
         assert _has_input(node, "video_url")
 
 
+@pytest.mark.parametrize("node", [Seedance25TextToVideoNode, Seedance25VideoEditNode])
+def test_reference_audio_arrives_on_an_optional_audio_socket(node):
+    # A Load Audio node wires straight in and the node uploads it with its own
+    # client; the URL field stays for audio already hosted somewhere.
+    spec = _input(node, "reference_audio")
+    assert (spec.io_type, spec.optional) == ("AUDIO", True)
+    assert _has_input(node, "reference_audios")
+
+
 def test_image_to_video_accepts_tensor_or_url():
     assert _has_input(Seedance25ImageToVideoNode, "start_frame")
     assert _has_input(Seedance25ImageToVideoNode, "start_frame_url")
